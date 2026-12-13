@@ -64,8 +64,6 @@ scrape_configs:
         labels: {name: "Website ID"}
       - targets: ["http://web:8080/health/ready"]
         labels: {name: "API (internal)"}
-      - targets: ["https://api.fome.site/health"]
-        labels: {name: "Fome API"}
     relabel_configs: &probe
       - source_labels: [__address__]
         target_label: __param_target
@@ -73,6 +71,15 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox:9115
+
+  # Fome, the other app on this machine: its own job, so the ReturnIt dashboards leave it out.
+  - job_name: blackbox-fome
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets: ["https://api.fome.site/health"]
+        labels: {name: "Fome API"}
+    relabel_configs: *probe
 
   - job_name: blackbox-redirect
     metrics_path: /probe

@@ -31,7 +31,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(probe_success == 0) or vector(0)",
+          "expr": "count(probe_success{job!=\"blackbox-fome\"} == 0) or vector(0)",
           "legendFormat": "__auto"
         }
       ],
@@ -94,7 +94,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(probe_duration_seconds > 3) or vector(0)",
+          "expr": "count(probe_duration_seconds{job!=\"blackbox-fome\"} > 3) or vector(0)",
           "legendFormat": "__auto"
         }
       ],
@@ -157,7 +157,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count((probe_ssl_earliest_cert_expiry - time()) / 86400 < 14) or vector(0)",
+          "expr": "count((probe_ssl_earliest_cert_expiry{job!=\"blackbox-fome\"} - time()) / 86400 < 14) or vector(0)",
           "legendFormat": "__auto"
         }
       ],
@@ -221,7 +221,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(probe_success)",
+          "expr": "sum(probe_success{job!=\"blackbox-fome\"})",
           "legendFormat": "up"
         },
         {
@@ -230,7 +230,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(probe_success)",
+          "expr": "count(probe_success{job!=\"blackbox-fome\"})",
           "legendFormat": "watched"
         }
       ],

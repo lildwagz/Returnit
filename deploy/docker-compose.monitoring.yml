@@ -176,6 +176,8 @@ services:
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/dashboards-fome:/var/lib/grafana/dashboards-fome:ro
+      - ./monitoring/grafana/dashboards-server:/var/lib/grafana/dashboards-server:ro
       - grafana-data:/var/lib/grafana
     mem_limit: 256m
 

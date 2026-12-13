@@ -1,0 +1,312 @@
+{
+  "uid": "fome-logs",
+  "title": "Fome log explorer",
+  "description": "Every Fome log line, with filters. Click a line to see all its fields. Kept 15 days.",
+  "tags": [
+    "fome"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "1m",
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Lines over time",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (service) (count_over_time({project=\"fome\", service=~\"$service\"} |~ `$level` |= `$request_id` |~ `(?i)$search` | json | drop __error__, __error_details__ | route!=\"$health\" | status=~\"$status\" | route=~\".*$route.*\" [$__auto]))",
+          "legendFormat": "{{service}}",
+          "queryType": "range"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 70,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "logs",
+      "title": "Log lines",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{project=\"fome\", service=~\"$service\"} |~ `$level` |= `$request_id` |~ `(?i)$search` | json | drop __error__, __error_details__ | route!=\"$health\" | status=~\"$status\" | route=~\".*$route.*\" | line_format `{{ if .route }}{{ .status }}  {{ .route }}  {{ .duration_ms }} ms  id={{ .request_id }}{{ if .error_type }}  {{ .error_type }} {{ .pg_code }} {{ .pg_table }} {{ .pg_constraint }}{{ end }}{{ else }}{{ __line__ }}{{ end }}`",
+          "queryType": "range"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 22
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "dedupStrategy": "none"
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "service",
+        "label": "Service",
+        "query": "app,backup,cloudflared",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": "$__all",
+            "selected": true
+          },
+          {
+            "text": "app",
+            "value": "app",
+            "selected": false
+          },
+          {
+            "text": "backup",
+            "value": "backup",
+            "selected": false
+          },
+          {
+            "text": "cloudflared",
+            "value": "cloudflared",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "type": "custom",
+        "name": "level",
+        "label": "Level",
+        "query": "All : .*,Error : \"level\":\"ERROR\"|level=(error|fatal)| (ERR|FTL) ,Warning : \"level\":\"WARN\"|level=warn| WRN ",
+        "current": {
+          "text": "All",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": ".*",
+            "selected": true
+          },
+          {
+            "text": "Error",
+            "value": "\"level\":\"ERROR\"|level=(error|fatal)| (ERR|FTL) ",
+            "selected": false
+          },
+          {
+            "text": "Warning",
+            "value": "\"level\":\"WARN\"|level=warn| WRN ",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "type": "custom",
+        "name": "status",
+        "label": "Status",
+        "query": "All : .*,2xx : 2..,4xx : 4..,5xx : 5..",
+        "current": {
+          "text": "All",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": ".*",
+            "selected": true
+          },
+          {
+            "text": "2xx",
+            "value": "2..",
+            "selected": false
+          },
+          {
+            "text": "4xx",
+            "value": "4..",
+            "selected": false
+          },
+          {
+            "text": "5xx",
+            "value": "5..",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "type": "custom",
+        "name": "health",
+        "label": "Health checks",
+        "query": "Hide : GET /health,Show : none",
+        "current": {
+          "text": "Hide",
+          "value": "GET /health"
+        },
+        "options": [
+          {
+            "text": "Hide",
+            "value": "GET /health",
+            "selected": true
+          },
+          {
+            "text": "Show",
+            "value": "none",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "type": "textbox",
+        "name": "route",
+        "label": "Route contains",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "text": "",
+            "value": "",
+            "selected": true
+          }
+        ]
+      },
+      {
+        "type": "textbox",
+        "name": "request_id",
+        "label": "Request ID",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "text": "",
+            "value": "",
+            "selected": true
+          }
+        ]
+      },
+      {
+        "type": "textbox",
+        "name": "search",
+        "label": "Search text",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "text": "",
+            "value": "",
+            "selected": true
+          }
+        ]
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "fome"
+      ],
+      "asDropdown": true,
+      "title": "Fome dashboards",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link"
+    }
+  ]
+}
