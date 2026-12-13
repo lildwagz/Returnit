@@ -32,6 +32,15 @@ CADDY = 'handler=~"headers|static_response",server!~"srv[0-9]+"'
 
 
 class Board:
+    ds = DS  # data source of this board's panels
+
+    def logs(self, title, expr, w=24, h=10):
+        self.panels.append({'id': len(self.panels) + 1, 'type': 'logs', 'title': title, 'datasource': self.ds,
+                            'targets': [{'refId': 'A', 'datasource': self.ds, 'expr': expr, 'queryType': 'range'}],
+                            'gridPos': self._place(w, h),
+                            'options': {'showTime': True, 'wrapLogMessage': True, 'sortOrder': 'Descending',
+                                        'enableLogDetails': True, 'showLabels': False, 'dedupStrategy': 'none'}})
+
     def __init__(self, uid, title, description):
         self.uid, self.title, self.description = uid, title, description
         self.panels, self.y, self.x, self.row_h = [], 0, 0, 0
@@ -56,15 +65,18 @@ class Board:
               legend_table=None, overrides=None, bars=None):
         exprs = [exprs] if isinstance(exprs, str) else exprs
         legend = [legend] if isinstance(legend, str) else legend
-        targets = [{'refId': chr(65 + i), 'datasource': DS, 'expr': e, 'legendFormat': legend[i] if legend else '__auto',
-                    **({'instant': True, 'range': False} if instant else {})} for i, e in enumerate(exprs)]
+        # Loki reads queryType, Prometheus reads instant/range
+        targets = [{'refId': chr(65 + i), 'datasource': self.ds, 'expr': e, 'legendFormat': legend[i] if legend else '__auto',
+                    **({'instant': True, 'range': False} if instant else {}),
+                    **({'queryType': 'instant' if instant else 'range'} if self.ds['type'] == 'loki' else {})}
+                   for i, e in enumerate(exprs)]
         steps = [{'color': base, 'value': None}] + [{'color': c, 'value': v} for v, c in (thresholds or [])]
         d = {'thresholds': {'mode': 'absolute', 'steps': steps},
              'color': {'mode': 'thresholds' if kind in ('stat', 'gauge', 'bargauge') else 'palette-classic'}}
         for k, v in (('unit', unit), ('min', minv), ('max', maxv), ('decimals', decimals), ('mappings', mappings)):
             if v is not None:
                 d[k] = v
-        p = {'id': len(self.panels) + 1, 'type': kind, 'title': title, 'datasource': DS, 'targets': targets,
+        p = {'id': len(self.panels) + 1, 'type': kind, 'title': title, 'datasource': self.ds, 'targets': targets,
              'gridPos': self._place(w, h), 'fieldConfig': {'defaults': d, 'overrides': overrides or []}}
         if desc:
             p['description'] = desc
@@ -378,4 +390,39 @@ b.stat('Files', 'max(minio_cluster_usage_object_total)', w=8)
 b.stat('Free space', 'max(minio_cluster_capacity_usable_free_bytes)', w=8, unit='bytes')
 b.graph('Stored per bucket', 'minio_bucket_usage_total_bytes', unit='bytes', legend='{{bucket}}')
 b.graph('Files per bucket', 'minio_bucket_usage_object_total', legend='{{bucket}}', decimals=0)
+b.write()
+
+# 7. Fome: the other app on this machine, from its logs (Loki)
+APPLOG = '{project="fome", service="app"}'
+REQLOG = APPLOG + ' | json | msg="request" | route!="GET /health"'
+
+
+def count(selector, window='$__range'):
+    return f'sum(count_over_time({selector} [{window}])) or vector(0)'
+
+
+b = Board('fome', 'Fome', 'Fome: its containers (the cAdvisor numbers already collected) and its API requests from the logs (kept 15 days).')
+# containers: Prometheus
+FOME = 'name=~"keuangan-.*",name!~".*migrate.*"'
+FOME_JOIN = f' * on (id) group_left (name) returnit_container_info{{{FOME}}}'
+b.row('Containers')
+b.stat('Health', f'returnit_container_healthy{{{FOME}}}', w=12, legend='{{name}}', mappings=UPDOWN, base='red', thresholds=[(1, 'green')])
+b.stat('Running', f'sum(returnit_container_running{{{FOME}}})', w=6)
+b.stat('Restarts by Docker', f'sum(returnit_container_restart_count{{{FOME}}})', w=6, thresholds=[(1, 'orange'), (5, 'red')], decimals=0)
+b.graph('CPU (1.0 = one full core)', f'sum by (name) (rate(container_cpu_usage_seconds_total{{{CG}}}[5m]){FOME_JOIN})', unit='percentunit', legend='{{name}}')
+b.graph('Memory', f'container_memory_working_set_bytes{{{CG}}}{FOME_JOIN}', unit='bytes', legend='{{name}}')
+# requests: Loki
+b.ds = {'type': 'loki', 'uid': 'loki'}
+b.row('Requests in the selected time range')
+b.stat('Requests', count(REQLOG), w=6, instant=True, decimals=0, desc='Health checks are not counted.')
+b.stat('Server errors (5xx)', count(REQLOG + ' | status>=500'), w=6, instant=True, decimals=0, thresholds=[(1, 'red')])
+b.stat('Refused (401, 403)', count(REQLOG + ' | status=~"401|403"'), w=6, instant=True, decimals=0, thresholds=[(20, 'orange'), (200, 'red')])
+b.stat('Rate limited (429)', count(REQLOG + ' | status=429'), w=6, instant=True, decimals=0, thresholds=[(1, 'orange'), (50, 'red')])
+b.row('Over time')
+b.graph('Requests by status', f'sum by (status) (count_over_time({REQLOG} [$__auto]))', legend='{{status}}', stack=True)
+b.graph('Response time p95 by route', f'quantile_over_time(0.95, {REQLOG} | unwrap duration_ms | __error__="" [$__auto]) by (route)',
+        unit='ms', legend='{{route}}')
+b.row('Lines')
+b.logs('Failed requests and warnings', APPLOG + ' | json | status>=400 or level=~"WARN|ERROR"')
+b.logs('All Fome logs', '{project="fome"}')
 b.write()

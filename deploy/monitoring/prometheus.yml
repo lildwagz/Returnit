@@ -64,6 +64,8 @@ scrape_configs:
         labels: {name: "Website ID"}
       - targets: ["http://web:8080/health/ready"]
         labels: {name: "API (internal)"}
+      - targets: ["https://api.fome.site/health"]
+        labels: {name: "Fome API"}
     relabel_configs: &probe
       - source_labels: [__address__]
         target_label: __param_target
