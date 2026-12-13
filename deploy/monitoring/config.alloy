@@ -29,6 +29,15 @@ loki.source.docker "fome" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.relabel.fome.output
   labels     = {project = "fome"}
+  forward_to = [loki.process.scrub.receiver]
+}
+
+// A query string can carry what somebody searched for (a payee), and the tunnel quotes full URLs in its errors.
+loki.process "scrub" {
+  stage.replace {
+    expression = "(\\?[^\\s\"]*)"
+    replace    = ""
+  }
   forward_to = [loki.write.local.receiver]
 }
 

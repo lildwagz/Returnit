@@ -162,15 +162,15 @@
         "type": "custom",
         "name": "level",
         "label": "Level",
-        "query": "All : .*,Error : \"level\":\"ERROR\"|level=(error|fatal)| (ERR|FTL) ,Warning : \"level\":\"WARN\"|level=warn| WRN ",
+        "query": "All : ^,Error : \"level\":\"ERROR\"|level=(error|fatal)| (ERR|FTL) ,Warning : \"level\":\"WARN\"|level=warn| WRN ",
         "current": {
           "text": "All",
-          "value": ".*"
+          "value": "^"
         },
         "options": [
           {
             "text": "All",
-            "value": ".*",
+            "value": "^",
             "selected": true
           },
           {

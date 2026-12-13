@@ -206,8 +206,8 @@ metrics are not collected (turning them on restarts Keycloak); its availability 
 
 **Fome** (the other app on this machine, compose project `keuangan`) shares this stack: Alloy sends the logs of its
 app, backup and tunnel containers to Loki (15 days, not its database log). Grafana's **Fome** folder (not ReturnIt)
-has an overview (uptime, requests, problems) and a log explorer with filters. `https://api.fome.site/health` is its probe, and `monitor.sh` mails when Fome does not
-answer or its log shows
+has an overview (uptime of the API and fome.site, backup copies, requests and speed per route, tunnel, problems) and a log
+explorer with filters. and `monitor.sh` mails when the Fome API or website does not answer, its backup is older than 26 hours, or its log shows
 many 5xx or refused requests. Loki and Alloy add at most 0.6 GB of memory.
 
 1. **Tunnel hostname** (Zero Trust > Networks > Tunnels > the tunnel > Public hostname > Add):

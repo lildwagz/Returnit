@@ -85,7 +85,17 @@ done
 # carry no counts, so an ongoing problem is mailed once every 6 hours, not on every run.
 curl -fsS -m 15 "${MONITOR_FOME_URL:-https://api.fome.site/health}" >/dev/null 2>&1 ||
 	add "Fome API does not answer"
+curl -fsS -m 15 "${MONITOR_FOME_SITE:-https://fome.site/}" >/dev/null 2>&1 ||
+	add "Fome website does not answer"
 if [ "$docker_ok" = 1 ]; then
+	# the backup writes this file only when both copies (this machine and R2) succeeded
+	last="$(docker exec keuangan-backup-1 cat /data/backup/status.json 2>/dev/null | sed -n 's/.*"last_success_at":"\([^"]*\)".*/\1/p')"
+	max_h="${MONITOR_FOME_BACKUP_MAX_HOURS:-26}"
+	if [ -z "$last" ]; then
+		add "Fome: no successful backup is recorded"
+	elif [ $((($(date +%s) - $(date -d "$last" +%s)) / 3600)) -gt "$max_h" ]; then
+		add "Fome: the last successful backup is older than $max_h hours"
+	fi
 	fome="$(docker logs --since 5m keuangan-app-1 2>&1)"
 	n="$(printf '%s\n' "$fome" | grep -cE '"status":5[0-9]{2}')"
 	[ "$n" -ge "${MONITOR_FOME_5XX:-5}" ] && add "Fome: many server errors (5xx), see the Fome dashboard"
