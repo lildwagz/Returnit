@@ -79,6 +79,10 @@ scrape_configs:
     static_configs:
       - targets: ["https://api.fome.site/health"]
         labels: {name: "Fome API"}
+      - targets: ["https://fome.site/"]
+        labels: {name: "Fome site EN"}
+      - targets: ["https://fome.site/id/"]
+        labels: {name: "Fome site ID"}
     relabel_configs: *probe
 
   - job_name: blackbox-redirect

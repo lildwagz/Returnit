@@ -35,6 +35,7 @@ CADDY = 'handler=~"headers|static_response",server!~"srv[0-9]+"'
 class Board:
     ds = DS  # data source of this board's panels
     tag, out, variables = 'returnit', OUT, ()  # Fome has its own folder and tag
+    annotations, also = (), ()  # also: tags of other boards to link to
 
     def logs(self, title, expr, w=24, h=10):
         self.panels.append({'id': len(self.panels) + 1, 'type': 'logs', 'title': title, 'datasource': self.ds,
@@ -88,7 +89,7 @@ class Board:
                             'textMode': 'value_and_name' if legend and '{{' in legend[0] else 'value', 'justifyMode': 'auto',
                             'orientation': 'auto', 'wideLayout': True}
         elif kind == 'bargauge':
-            p['options'] = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False},
+            p['options'] = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': self.ds['type'] == 'loki'},
                             'displayMode': bars or 'gradient', 'orientation': 'horizontal', 'showUnfilled': True,
                             'valueMode': 'color', 'namePlacement': 'left', 'sizing': 'auto', 'minVizHeight': 16}
         else:
@@ -170,12 +171,13 @@ class Board:
         targets, rename, order, overrides = [], {key: key.capitalize()}, {key: 0}, []
         for i, (header, expr, props) in enumerate(columns):
             ref = chr(65 + i)
-            targets.append({'refId': ref, 'datasource': DS, 'expr': expr, 'legendFormat': '__auto',
-                            'range': False, 'instant': True, 'format': 'table'})
+            targets.append({'refId': ref, 'datasource': self.ds, 'expr': expr, 'legendFormat': '__auto',
+                            'range': False, 'instant': True, 'format': 'table',
+                            **({'queryType': 'instant'} if self.ds['type'] == 'loki' else {})})
             rename['Value #' + ref] = header
             order['Value #' + ref] = i + 1
             overrides.append({'matcher': {'id': 'byName', 'options': header}, 'properties': [{'id': k, 'value': v} for k, v in props]})
-        p = {'id': len(self.panels) + 1, 'type': 'table', 'title': title, 'datasource': DS, 'targets': targets,
+        p = {'id': len(self.panels) + 1, 'type': 'table', 'title': title, 'datasource': self.ds, 'targets': targets,
              'gridPos': self._place(w, h),
              'transformations': [{'id': 'merge', 'options': {}},
                                  {'id': 'organize', 'options': {'excludeByName': {'Time': True}, 'renameByName': rename, 'indexByName': order}},
@@ -201,10 +203,11 @@ class Board:
         dash = {'uid': self.uid, 'title': self.title, 'description': self.description, 'tags': [self.tag],
                 'timezone': 'browser', 'schemaVersion': 41, 'version': 1, 'refresh': '1m', 'editable': False,
                 'graphTooltip': 1, 'time': {'from': 'now-24h', 'to': 'now'}, 'panels': self.panels,
-                'templating': {'list': list(self.variables)}, 'annotations': {'list': []},
-                'links': [{'type': 'dashboards', 'tags': [self.tag], 'asDropdown': True,
-                           'title': {'returnit': 'ReturnIt'}.get(self.tag, self.tag.capitalize()) + ' dashboards',
-                           'includeVars': False, 'keepTime': True, 'targetBlank': False, 'icon': 'external link'}]}
+                'templating': {'list': list(self.variables)}, 'annotations': {'list': list(self.annotations)},
+                'links': [{'type': 'dashboards', 'tags': [t], 'asDropdown': True,
+                           'title': {'returnit': 'ReturnIt'}.get(t, t.capitalize()) + ' dashboards',
+                           'includeVars': False, 'keepTime': True, 'targetBlank': False, 'icon': 'external link'}
+                          for t in (self.tag, *self.also)]}
         os.makedirs(self.out, exist_ok=True)
         with open(os.path.join(self.out, self.uid + '.json'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(json.dumps(dash, indent=2) + '\n')
@@ -407,29 +410,90 @@ def count(selector, window='$__range'):
     return f'sum(count_over_time({selector} [{window}])) or vector(0)'
 
 
-b = Board('fome-overview', 'Fome', 'Is Fome up, is it fast, what is failing. To read the logs themselves open the Fome log explorer (top right).')
-b.tag, b.out = 'fome', OUT + '-fome'
-b.stat('API', f'probe_success{{{PROBE}}}', w=3, mappings=UPDOWN, base='red', thresholds=[(1, 'green')])
-b.stat('Uptime 24 h', f'avg_over_time(probe_success{{{PROBE}}}[24h]) * 100', w=3, unit='percent', decimals=2, base='red',
+b = Board('fome-overview', 'Fome', 'Is Fome up, backed up and fast, and what is failing. Container CPU and memory are in the Server '
+          'dashboard; the log lines in the Fome log explorer (both linked top right).')
+b.tag, b.out, b.also = 'fome', OUT + '-fome', ('server',)
+b.annotations = [{'name': 'App started', 'datasource': LOKI, 'enable': True, 'iconColor': 'purple',
+                  'expr': APPLOG + ' |= "server mulai"', 'titleFormat': 'Fome app started (deploy or restart)'}]
+API = 'job="blackbox-fome",name="Fome API"'
+SITE = 'name=~"Fome site.*"'
+OK_DOWN = [(1, 'green')]
+b.stat('API', f'probe_success{{{API}}}', w=4, instant=True, mappings=UPDOWN, base='red', thresholds=OK_DOWN)
+b.stat('Website', f'min(probe_success{{{SITE}}})', w=4, instant=True, mappings=UPDOWN, base='red', thresholds=OK_DOWN,
+       desc='fome.site, both languages. DOWN when either page fails.')
+b.ds = LOKI
+b.stat('Backups, 26 h', 'sum(count_over_time({project="fome", service="backup"} |~ "snapshot [0-9a-f]+ saved" [26h])) or vector(0)',
+       w=4, instant=True, decimals=0, base='red', thresholds=[(1, 'orange'), (2, 'green')],
+       desc='Each night writes one snapshot on this laptop and one on Cloudflare R2: 2 is healthy.')
+b.stat('Requests', count(REQLOG), w=4, instant=True, decimals=0, desc='In the selected time range, health checks not counted.')
+b.stat('Answered without 5xx', f'100 - 100 * ({count(REQLOG + " | status>=500")}) / sum(count_over_time({REQLOG} [$__range]))', w=4,
+       instant=True, unit='percent', decimals=2, base='red', thresholds=[(99, 'orange'), (99.9, 'green')])
+b.stat('Response p95', f'quantile_over_time(0.95, {DURATION} [$__range]) by (service)', w=4, instant=True, unit='ms', decimals=0,
+       thresholds=[(500, 'orange'), (2000, 'red')])
+b.ds = DS
+b.stat('API uptime, 7 days', f'avg_over_time(probe_success{{{API}}}[7d]) * 100', w=4, instant=True, unit='percent', decimals=2, base='red',
        thresholds=[(99, 'orange'), (99.9, 'green')])
-b.stat('From outside', f'probe_duration_seconds{{{PROBE}}}', w=3, unit='s', thresholds=[(1, 'orange'), (3, 'red')],
-       desc='Time the health check takes through Cloudflare and back.')
-b.stat('Certificate', f'(probe_ssl_earliest_cert_expiry{{{PROBE}}} - time()) / 86400', w=3, unit='suffix: days', decimals=0,
+b.stat('Certificates end in', f'min(probe_ssl_earliest_cert_expiry{{{PROBE}}} - time()) / 86400', w=4, instant=True, unit='suffix: days', decimals=0,
        base='red', thresholds=[(7, 'orange'), (14, 'green')])
 b.ds = LOKI
-b.stat('Requests', count(REQLOG), w=3, instant=True, decimals=0, desc='In the selected time range, health checks not counted.')
-b.stat('Server errors (5xx)', count(REQLOG + ' | status>=500'), w=3, instant=True, decimals=0, thresholds=[(1, 'red')])
-b.stat('Refused (401, 403)', count(REQLOG + ' | status=~"401|403"'), w=3, instant=True, decimals=0, thresholds=[(20, 'orange'), (200, 'red')])
-b.stat('Rate limited (429)', count(REQLOG + ' | status=429'), w=3, instant=True, decimals=0, thresholds=[(1, 'orange'), (50, 'red')])
-b.row('Traffic')
-b.graph('Requests by status', f'sum by (status) (count_over_time({REQLOG} [$__auto]))', legend='{{status}}', stack=True)
-b.graph('Response time (all routes)', [f'quantile_over_time({q}, {DURATION} [$__auto]) by (service)' for q in (0.5, 0.95)],
-        unit='ms', legend=['p50', 'p95'])
+b.stat('Server errors (5xx)', count(REQLOG + ' | status>=500'), w=4, instant=True, decimals=0, thresholds=[(1, 'red')])
+b.stat('Refused (401, 403)', count(REQLOG + ' | status=~"401|403"'), w=4, instant=True, decimals=0, thresholds=[(20, 'orange'), (200, 'red')])
+b.stat('Rate limited (429)', count(REQLOG + ' | status=429'), w=4, instant=True, decimals=0, thresholds=[(1, 'orange'), (50, 'red')])
+b.stat('App starts', count(APPLOG + ' |= "server mulai"'), w=4, instant=True, decimals=0, base='blue',
+       desc='Deploys and restarts in the selected time range; marked on the graphs too.')
+
+b.row('Traffic and speed')
+CLASSES = [('2', 'green'), ('3', 'blue'), ('4', 'orange'), ('5', 'red')]
+b.graph('Requests by status', f'sum by (status) (count_over_time({REQLOG} [$__auto]))', legend='{{status}}', stack=True,
+        overrides=[{'matcher': {'id': 'byRegexp', 'options': f'/^{c}[0-9]{{2}}$/'},
+                    'properties': [{'id': 'color', 'value': {'mode': 'fixed', 'fixedColor': col}}]} for c, col in CLASSES])
+b.graph('Response time (all routes)', [f'quantile_over_time({q}, {DURATION} [$__auto]) by (service)' for q in (0.5, 0.95, 0.99)],
+        unit='ms', legend=['p50', 'p95', 'p99'])
 b.panel('bargauge', 'Busiest routes', f'topk(10, sum by (route) (count_over_time({REQLOG} [$__range])))', h=10,
         legend='{{route}}', instant=True, bars='basic', minv=0, base='blue', decimals=0)
 b.panel('bargauge', 'Slowest routes (p95)', f'topk(10, quantile_over_time(0.95, {DURATION} [$__range]) by (route))', h=10,
         unit='ms', legend='{{route}}', instant=True, bars='basic', minv=0, thresholds=[(500, 'orange'), (2000, 'red')])
+ZERO = f'(sum by (route) (count_over_time({REQLOG} [$__range])) * 0)'
+WARN = [('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'thresholds'})]
+
+
+def cell(*steps):
+    return WARN + [('thresholds', {'mode': 'absolute', 'steps': [{'color': c, 'value': v} for v, c in steps]})]
+
+
+b.merge_table('Every route', 'route', [
+    ('Requests', f'sum by (route) (count_over_time({REQLOG} [$__range]))', []),
+    ('4xx', f'sum by (route) (count_over_time({REQLOG} | status>=400 | status<500 [$__range])) or {ZERO}', cell((None, 'text'), (1, 'orange'))),
+    ('5xx', f'sum by (route) (count_over_time({REQLOG} | status>=500 [$__range])) or {ZERO}', cell((None, 'text'), (1, 'red'))),
+    ('p95', f'quantile_over_time(0.95, {DURATION} [$__range]) by (route)', [('unit', 'ms'), ('decimals', 0)] + cell((None, 'text'), (500, 'orange'), (2000, 'red'))),
+], h=12)
+b.panels[-1]['transformations'][-1] = {'id': 'sortBy', 'options': {'sort': [{'field': 'Requests', 'desc': True}]}}
+
+b.row('From outside')
+b.ds = DS
+b.graph('API response time by step', f'probe_http_duration_seconds{{{API}}}', unit='s', legend='{{phase}}', stack=True,
+        desc='resolve = DNS, connect, tls, processing = waiting for Fome, transfer. Measured from this laptop through Cloudflare.')
+b.panel('state-timeline', 'Up or down', f'probe_success{{{PROBE}}}', legend='{{name}}', mappings=UPDOWN, base='red', thresholds=OK_DOWN)
+b.panels[-1]['fieldConfig']['defaults']['color'] = {'mode': 'thresholds'}
+b.panels[-1]['options']['legend']['showLegend'] = False
+b.panels[-1]['fieldConfig']['defaults']['custom'] = {'fillOpacity': 80, 'lineWidth': 0}
+
+b.row('Backup and tunnel')
+b.ds = LOKI
+b.logs('Backup runs', '{project="fome", service="backup"} |~ `snapshot [0-9a-f]+ saved|job succeeded|job failed|level=error|gagal|Fatal`'
+       ' | logfmt | drop __error__, __error_details__ | line_format `{{ if .msg }}{{ .msg }}{{ else }}{{ __line__ }}{{ end }}`', w=12, h=9)
+TUNNEL = '{project="fome", service="cloudflared"}'
+b.graph('Tunnel events', [f'sum(count_over_time({TUNNEL} |= "{x}" [$__auto]))' for x in (' ERR ', ' WRN ', 'Registered tunnel connection')],
+        w=12, h=9, legend=['errors', 'warnings', 'connections opened'], stack=False)
+b.panels[-1]['fieldConfig']['defaults']['custom'].update({'drawStyle': 'bars', 'fillOpacity': 70, 'lineWidth': 0})
+
 b.row('Problems')
+b.panel('bargauge', 'Server errors by cause',
+        f'sum by (error_type, pg_code, pg_table) (count_over_time({REQLOG} | status>=500 [$__range]))', w=24, h=6,
+        legend='{{error_type}} {{pg_code}} {{pg_table}}', instant=True, bars='basic', minv=0, base='red', decimals=0,
+        desc='One bar per kind of failure.')
+b.panels[-1]['fieldConfig']['defaults']['noValue'] = 'No server errors'
+b.panels[-1]['fieldConfig']['defaults']['thresholds']['steps'][0]['color'] = 'green'
 b.logs('Errors, warnings and refused requests', '{project="fome"} |~ `' + TROUBLE + '`' + PARSE + SHORT)
 b.write()
 
@@ -453,7 +517,7 @@ b.variables = [
     {'type': 'custom', 'name': 'service', 'label': 'Service', 'query': ','.join(SERVICES), 'multi': True, 'includeAll': True,
      'allValue': '.+', 'current': {'text': ['All'], 'value': ['$__all']},
      'options': [{'text': 'All', 'value': '$__all', 'selected': True}] + [{'text': s, 'value': s, 'selected': False} for s in SERVICES]},
-    choice('level', 'Level', [('All', '.*'), ('Error', '"level":"ERROR"|level=(error|fatal)| (ERR|FTL) '),
+    choice('level', 'Level', [('All', '^'), ('Error', '"level":"ERROR"|level=(error|fatal)| (ERR|FTL) '),
                               ('Warning', '"level":"WARN"|level=warn| WRN ')]),
     choice('status', 'Status', [('All', '.*'), ('2xx', '2..'), ('4xx', '4..'), ('5xx', '5..')]),
     choice('health', 'Health checks', [('Hide', 'GET /health'), ('Show', 'none')]),

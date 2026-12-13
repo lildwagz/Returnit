@@ -1,7 +1,7 @@
 {
   "uid": "fome-overview",
   "title": "Fome",
-  "description": "Is Fome up, is it fast, what is failing. To read the logs themselves open the Fome log explorer (top right).",
+  "description": "Is Fome up, backed up and fast, and what is failing. Container CPU and memory are in the Server dashboard; the log lines in the Fome log explorer (both linked top right).",
   "tags": [
     "fome"
   ],
@@ -31,14 +31,16 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "probe_success{job=\"blackbox-fome\"}",
-          "legendFormat": "__auto"
+          "expr": "probe_success{job=\"blackbox-fome\",name=\"Fome API\"}",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
         }
       ],
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -98,7 +100,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Uptime 24 h",
+      "title": "Website",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -110,14 +112,233 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(probe_success{job=\"blackbox-fome\"}[24h]) * 100",
-          "legendFormat": "__auto"
+          "expr": "min(probe_success{name=~\"Fome site.*\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
         }
       ],
       "gridPos": {
-        "x": 3,
+        "x": 4,
         "y": 0,
-        "w": 3,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "description": "fome.site, both languages. DOWN when either page fails.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Backups, 26 h",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"backup\"} |~ \"snapshot [0-9a-f]+ saved\" [26h])) or vector(0)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "description": "Each night writes one snapshot on this laptop and one on Cloudflare R2: 2 is healthy.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Requests",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "description": "In the selected time range, health checks not counted.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Answered without 5xx",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "100 - 100 * (sum(count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | status>=500 [$__range])) or vector(0)) / sum(count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range]))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -164,28 +385,31 @@
       }
     },
     {
-      "id": 3,
+      "id": 6,
       "type": "stat",
-      "title": "From outside",
+      "title": "Response p95",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "loki",
+        "uid": "loki"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "loki",
+            "uid": "loki"
           },
-          "expr": "probe_duration_seconds{job=\"blackbox-fome\"}",
-          "legendFormat": "__auto"
+          "expr": "quantile_over_time(0.95, {project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | unwrap duration_ms | __error__=\"\" [$__range]) by (service)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
         }
       ],
       "gridPos": {
-        "x": 6,
+        "x": 20,
         "y": 0,
-        "w": 3,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -199,22 +423,22 @@
               },
               {
                 "color": "orange",
-                "value": 1
+                "value": 500
               },
               {
                 "color": "red",
-                "value": 3
+                "value": 2000
               }
             ]
           },
           "color": {
             "mode": "thresholds"
           },
-          "unit": "s"
+          "unit": "ms",
+          "decimals": 0
         },
         "overrides": []
       },
-      "description": "Time the health check takes through Cloudflare and back.",
       "options": {
         "reduceOptions": {
           "calcs": [
@@ -232,9 +456,9 @@
       }
     },
     {
-      "id": 4,
+      "id": 7,
       "type": "stat",
-      "title": "Certificate",
+      "title": "API uptime, 7 days",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -246,14 +470,86 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(probe_ssl_earliest_cert_expiry{job=\"blackbox-fome\"} - time()) / 86400",
-          "legendFormat": "__auto"
+          "expr": "avg_over_time(probe_success{job=\"blackbox-fome\",name=\"Fome API\"}[7d]) * 100",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
         }
       ],
       "gridPos": {
-        "x": 9,
-        "y": 0,
-        "w": 3,
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 99
+              },
+              {
+                "color": "green",
+                "value": 99.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Certificates end in",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min(probe_ssl_earliest_cert_expiry{job=\"blackbox-fome\"} - time()) / 86400",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -300,70 +596,7 @@
       }
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "Requests",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range])) or vector(0)",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "queryType": "instant"
-        }
-      ],
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 3,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "description": "In the selected time range, health checks not counted.",
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 6,
+      "id": 9,
       "type": "stat",
       "title": "Server errors (5xx)",
       "datasource": {
@@ -385,9 +618,9 @@
         }
       ],
       "gridPos": {
-        "x": 15,
-        "y": 0,
-        "w": 3,
+        "x": 8,
+        "y": 4,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -429,7 +662,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 10,
       "type": "stat",
       "title": "Refused (401, 403)",
       "datasource": {
@@ -451,9 +684,9 @@
         }
       ],
       "gridPos": {
-        "x": 18,
-        "y": 0,
-        "w": 3,
+        "x": 12,
+        "y": 4,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -499,7 +732,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 11,
       "type": "stat",
       "title": "Rate limited (429)",
       "datasource": {
@@ -521,9 +754,9 @@
         }
       ],
       "gridPos": {
-        "x": 21,
-        "y": 0,
-        "w": 3,
+        "x": 16,
+        "y": 4,
+        "w": 4,
         "h": 4
       },
       "fieldConfig": {
@@ -569,20 +802,83 @@
       }
     },
     {
-      "id": 9,
+      "id": 12,
+      "type": "stat",
+      "title": "App starts",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"app\"} |= \"server mulai\" [$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "description": "Deploys and restarts in the selected time range; marked on the graphs too.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 13,
       "type": "row",
-      "title": "Traffic",
+      "title": "Traffic and speed",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 8,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 10,
+      "id": 14,
       "type": "timeseries",
       "title": "Requests by status",
       "datasource": {
@@ -603,7 +899,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 9,
         "w": 12,
         "h": 8
       },
@@ -632,7 +928,68 @@
             }
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^2[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^3[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^4[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^5[0-9]{2}$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -647,7 +1004,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 15,
       "type": "timeseries",
       "title": "Response time (all routes)",
       "datasource": {
@@ -674,11 +1031,21 @@
           "expr": "quantile_over_time(0.95, {project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (service)",
           "legendFormat": "p95",
           "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.99, {project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | unwrap duration_ms | __error__=\"\" [$__auto]) by (service)",
+          "legendFormat": "p99",
+          "queryType": "range"
         }
       ],
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 9,
         "w": 12,
         "h": 8
       },
@@ -723,7 +1090,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 16,
       "type": "bargauge",
       "title": "Busiest routes",
       "datasource": {
@@ -746,7 +1113,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 17,
         "w": 12,
         "h": 10
       },
@@ -775,7 +1142,7 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "displayMode": "basic",
         "orientation": "horizontal",
@@ -787,7 +1154,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 17,
       "type": "bargauge",
       "title": "Slowest routes (p95)",
       "datasource": {
@@ -810,7 +1177,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 17,
         "w": 12,
         "h": 10
       },
@@ -847,7 +1214,7 @@
             "lastNotNull"
           ],
           "fields": "",
-          "values": false
+          "values": true
         },
         "displayMode": "basic",
         "orientation": "horizontal",
@@ -859,20 +1226,644 @@
       }
     },
     {
-      "id": 14,
+      "id": 18,
+      "type": "table",
+      "title": "Every route",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (route) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (route) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | status>=400 | status<500 [$__range])) or (sum by (route) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range])) * 0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (route) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | status>=500 [$__range])) or (sum by (route) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" [$__range])) * 0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "queryType": "instant"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | unwrap duration_ms | __error__=\"\" [$__range]) by (route)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 12
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "route": "Route",
+              "Value #A": "Requests",
+              "Value #B": "4xx",
+              "Value #C": "5xx",
+              "Value #D": "p95"
+            },
+            "indexByName": {
+              "route": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Requests",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": []
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "4xx"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 500
+                    },
+                    {
+                      "color": "red",
+                      "value": 2000
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 19,
       "type": "row",
-      "title": "Problems",
+      "title": "From outside",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 39,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 15,
+      "id": 20,
+      "type": "timeseries",
+      "title": "API response time by step",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "probe_http_duration_seconds{job=\"blackbox-fome\",name=\"Fome API\"}",
+          "legendFormat": "{{phase}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "description": "resolve = DNS, connect, tls, processing = waiting for Fome, transfer. Measured from this laptop through Cloudflare.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "state-timeline",
+      "title": "Up or down",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "probe_success{job=\"blackbox-fome\"}",
+          "legendFormat": "{{name}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Backup and tunnel",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "logs",
+      "title": "Backup runs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{project=\"fome\", service=\"backup\"} |~ `snapshot [0-9a-f]+ saved|job succeeded|job failed|level=error|gagal|Fatal` | logfmt | drop __error__, __error_details__ | line_format `{{ if .msg }}{{ .msg }}{{ else }}{{ __line__ }}{{ end }}`",
+          "queryType": "range"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 9
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Tunnel events",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"cloudflared\"} |= \" ERR \" [$__auto]))",
+          "legendFormat": "errors",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"cloudflared\"} |= \" WRN \" [$__auto]))",
+          "legendFormat": "warnings",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({project=\"fome\", service=\"cloudflared\"} |= \"Registered tunnel connection\" [$__auto]))",
+          "legendFormat": "connections opened",
+          "queryType": "range"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 70,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "Problems",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 26,
+      "type": "bargauge",
+      "title": "Server errors by cause",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (error_type, pg_code, pg_table) (count_over_time({project=\"fome\", service=\"app\"} | json | msg=\"request\" | route!=\"GET /health\" | status>=500 [$__range]))",
+          "legendFormat": "{{error_type}} {{pg_code}} {{pg_table}}",
+          "instant": true,
+          "range": false,
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "decimals": 0,
+          "noValue": "No server errors"
+        },
+        "overrides": []
+      },
+      "description": "One bar per kind of failure.",
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "minVizHeight": 16
+      }
+    },
+    {
+      "id": 27,
       "type": "logs",
       "title": "Errors, warnings and refused requests",
       "datasource": {
@@ -892,7 +1883,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 65,
         "w": 24,
         "h": 10
       },
@@ -910,7 +1901,19 @@
     "list": []
   },
   "annotations": {
-    "list": []
+    "list": [
+      {
+        "name": "App started",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "iconColor": "purple",
+        "expr": "{project=\"fome\", service=\"app\"} |= \"server mulai\"",
+        "titleFormat": "Fome app started (deploy or restart)"
+      }
+    ]
   },
   "links": [
     {
@@ -920,6 +1923,18 @@
       ],
       "asDropdown": true,
       "title": "Fome dashboards",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link"
+    },
+    {
+      "type": "dashboards",
+      "tags": [
+        "server"
+      ],
+      "asDropdown": true,
+      "title": "Server dashboards",
       "includeVars": false,
       "keepTime": true,
       "targetBlank": false,
