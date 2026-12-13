@@ -17,7 +17,8 @@ CG = 'id=~"/system.slice/docker-.*"'
 WARN_RETRY = [('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'thresholds'}), ('thresholds', {'mode': 'absolute', 'steps': [{'color': 'green', 'value': None}, {'color': 'orange', 'value': 1}]})]
 WARN_ARCHIVED = [('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'thresholds'}), ('thresholds', {'mode': 'absolute', 'steps': [{'color': 'green', 'value': None}, {'color': 'red', 'value': 1}]})]
 WARN_LATENCY = [('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'thresholds'}), ('thresholds', {'mode': 'absolute', 'steps': [{'color': 'green', 'value': None}, {'color': 'orange', 'value': 300}]})]
-NAMES = f'returnit_container_info{{{APP}}}'
+ALL = 'name=~"(returnit-prod|keuangan)-.*"'  # both products on this machine
+NAMES = f'returnit_container_info{{{ALL}}}'
 
 
 def named(expr):
@@ -33,6 +34,7 @@ CADDY = 'handler=~"headers|static_response",server!~"srv[0-9]+"'
 
 class Board:
     ds = DS  # data source of this board's panels
+    tag, out, variables = 'returnit', OUT, ()  # Fome has its own folder and tag
 
     def logs(self, title, expr, w=24, h=10):
         self.panels.append({'id': len(self.panels) + 1, 'type': 'logs', 'title': title, 'datasource': self.ds,
@@ -196,14 +198,15 @@ class Board:
         self.panel('timeseries', title, exprs, **kw)
 
     def write(self):
-        dash = {'uid': self.uid, 'title': self.title, 'description': self.description, 'tags': ['returnit'],
+        dash = {'uid': self.uid, 'title': self.title, 'description': self.description, 'tags': [self.tag],
                 'timezone': 'browser', 'schemaVersion': 41, 'version': 1, 'refresh': '1m', 'editable': False,
                 'graphTooltip': 1, 'time': {'from': 'now-24h', 'to': 'now'}, 'panels': self.panels,
-                'templating': {'list': []}, 'annotations': {'list': []},
-                'links': [{'type': 'dashboards', 'tags': ['returnit'], 'asDropdown': True, 'title': 'ReturnIt dashboards',
+                'templating': {'list': list(self.variables)}, 'annotations': {'list': []},
+                'links': [{'type': 'dashboards', 'tags': [self.tag], 'asDropdown': True,
+                           'title': {'returnit': 'ReturnIt'}.get(self.tag, self.tag.capitalize()) + ' dashboards',
                            'includeVars': False, 'keepTime': True, 'targetBlank': False, 'icon': 'external link'}]}
-        os.makedirs(OUT, exist_ok=True)
-        with open(os.path.join(OUT, self.uid + '.json'), 'w', encoding='utf-8', newline='\n') as f:
+        os.makedirs(self.out, exist_ok=True)
+        with open(os.path.join(self.out, self.uid + '.json'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(json.dumps(dash, indent=2) + '\n')
         print(f'{self.uid}.json: {len(self.panels)} panels')
 
@@ -228,13 +231,9 @@ b.stat('Server errors (5xx)', ERR5, w=4, h=5, unit='percent', decimals=2, thresh
 b.stat('Reminders overdue', 'returnit_notifications_overdue', w=4, h=5, thresholds=[(1, 'red')],
        desc='Reminders due more than 5 minutes ago and still unsent.')
 b.row('Health')
-b.stat('Failing background jobs', FAILING, thresholds=[(1, 'red')])
-b.stat('Tasks given up', 'sum(returnit_queue_tasks{state="archived"})', thresholds=[(1, 'orange')])
-b.stat('OOM kills (24 h)', 'increase(node_vmstat_oom_kill[24h])', thresholds=[(1, 'red')], decimals=0,
-       desc='Processes the kernel killed for lack of memory, on the whole machine.')
-b.stat('Memory used', MEM, unit='percent', thresholds=[(80, 'orange'), (92, 'red')])
-b.stat('Disk used', DISK, unit='percent', thresholds=[(80, 'orange'), (90, 'red')])
-b.stat('Unhealthy containers', f'count(returnit_container_healthy{{{APP}}} == 0) or vector(0)', thresholds=[(1, 'red')], decimals=0)
+b.stat('Failing background jobs', FAILING, w=8, thresholds=[(1, 'red')])
+b.stat('Tasks given up', 'sum(returnit_queue_tasks{state="archived"})', w=8, thresholds=[(1, 'orange')])
+b.stat('Unhealthy containers', f'count(returnit_container_healthy{{{APP}}} == 0) or vector(0)', w=8, thresholds=[(1, 'red')], decimals=0)
 b.row('Speed and traffic')
 b.graph('Response time (public, end to end)', 'probe_duration_seconds{job=~"blackbox-(http|redirect|apk)",name!="API (internal)"}',
         unit='s', legend='{{name}}')
@@ -246,8 +245,9 @@ b.stat('Scrape targets', 'up', w=24, h=4, legend='{{job}}', mappings=UPDOWN, bas
        desc='Every source Prometheus reads. DOWN means its numbers are missing from these dashboards.')
 b.write()
 
-# 2. Server: the laptop itself
-b = Board('returnit-server', 'ReturnIt server', 'The home server: CPU, memory, disk, network, temperature, battery, OOM kills.')
+# 2 and 3. Server: the laptop both products run on (folder "Server"): the machine first, then every container
+b = Board('server', 'Server', 'The home server, shared by ReturnIt and Fome: CPU, memory, disk, network, temperature, battery and every container.')
+b.tag, b.out = 'server', OUT + '-server'
 b.row('Now')
 b.stat('CPU', CPU, w=3, unit='percent', thresholds=[(70, 'orange'), (90, 'red')])
 b.stat('Memory', MEM, w=3, unit='percent', thresholds=[(80, 'orange'), (92, 'red')])
@@ -264,7 +264,7 @@ b.graph('Memory', ['node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes'
                    'node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes'], unit='bytes', legend=['used', 'total', 'swap used'])
 b.graph('Load average', ['node_load1', 'node_load5', 'node_load15'], legend=['1 min', '5 min', '15 min'])
 b.graph('OOM kills', 'increase(node_vmstat_oom_kill[1h])', legend='per hour', decimals=0,
-        desc='The kernel killed a process for lack of memory. See the Containers dashboard for which one.')
+        desc='The kernel killed a process for lack of memory. See the containers below for which one.')
 b.row('Disk')
 b.graph('Disk use /', DISK, unit='percent', legend='/', minv=0, maxv=100)
 b.graph('Disk throughput', ['sum(rate(node_disk_read_bytes_total{device=~"sd.*|nvme.*"}[5m]))', 'sum(rate(node_disk_written_bytes_total{device=~"sd.*|nvme.*"}[5m]))'],
@@ -282,21 +282,17 @@ b.graph('Temperatures', 'node_hwmon_temp_celsius{chip!~".*asus.*"} > -50 < 150',
         desc='The ASUS WMI sensor and an unused thermal zone report impossible values and are left out.')
 b.graph('Battery and mains', ['node_power_supply_capacity{power_supply="BAT0"}', '100 * node_power_supply_online{power_supply="AC0"}'],
         unit='percent', legend=['battery %', 'mains (100 = on)'], minv=0, maxv=100)
-b.write()
-
-# 3. Containers
-b = Board('returnit-containers', 'ReturnIt containers', 'Every container of the stack: CPU, memory, restarts, health, OOM kills.')
-b.row('Problems')
-b.stat('OOM kills (24 h)', f'sum(increase(container_oom_events_total{{{CG}}}[24h])) + sum(returnit_container_oom_killed{{{APP}}})', w=4,
+b.row('Containers (ReturnIt and Fome)')
+b.stat('OOM kills (24 h)', f'sum(increase(container_oom_events_total{{{CG}}}[24h])) + sum(returnit_container_oom_killed{{{ALL}}})', w=4,
        thresholds=[(1, 'red')], decimals=0, desc='Kernel OOM events in container cgroups, plus containers whose last exit was an OOM kill.')
-b.stat('Restarts by Docker', f'sum(returnit_container_restart_count{{{APP}}})', w=4, thresholds=[(1, 'orange'), (5, 'red')], decimals=0,
+b.stat('Restarts by Docker', f'sum(returnit_container_restart_count{{{ALL}}})', w=4, thresholds=[(1, 'orange'), (5, 'red')], decimals=0,
        desc='Restarts done by the restart policy since each container was created (a crash loop shows up here).')
-b.stat('Unhealthy', f'count(returnit_container_healthy{{{APP}}} == 0) or vector(0)', w=4, thresholds=[(1, 'red')], decimals=0)
-b.stat('Running', f'sum(returnit_container_running{{{APP}}})', w=4)
-b.stat('Stopped', f'count(returnit_container_running{{{APP},name!~".*migrate.*"}} == 0) or vector(0)', w=4, thresholds=[(1, 'orange')], decimals=0,
+b.stat('Unhealthy', f'count(returnit_container_healthy{{{ALL}}} == 0) or vector(0)', w=4, thresholds=[(1, 'red')], decimals=0)
+b.stat('Running', f'sum(returnit_container_running{{{ALL}}})', w=4)
+b.stat('Stopped', f'count(returnit_container_running{{{ALL},name!~".*migrate.*"}} == 0) or vector(0)', w=4, thresholds=[(1, 'orange')], decimals=0,
        desc='Containers that exist but are not running (the one-off migrate job is left out).')
 b.stat('Memory of all containers', 'sum(' + named(f'container_memory_working_set_bytes{{{CG}}}') + ')', w=4, unit='bytes')
-b.stat('Health checks', f'returnit_container_healthy{{{APP}}}', w=24, h=4, legend='{{name}}', base='red', thresholds=[(1, 'green')],
+b.stat('Health checks', f'returnit_container_healthy{{{ALL}}}', w=24, h=4, legend='{{name}}', base='red', thresholds=[(1, 'green')],
        mappings=[{'type': 'value', 'options': {'0': {'text': 'UNHEALTHY', 'color': 'red', 'index': 0}, '1': {'text': 'HEALTHY', 'color': 'green', 'index': 1}}}])
 b.row('Per container')
 b.graph('CPU (1.0 = one full core)', 'sum by (name) (' + named(f'rate(container_cpu_usage_seconds_total{{{CG}}}[5m])') + ')', unit='percentunit', legend='{{name}}')
@@ -305,7 +301,7 @@ b.panel('bargauge', 'Memory against limit (limited containers)',
         '100 * ' + named(f'container_memory_working_set_bytes{{{CG}}}') + ' / ' + named(f'(container_spec_memory_limit_bytes{{{CG}}} > 0 < 1e15)'),
         w=12, h=8, unit='percent', minv=0, maxv=100, legend='{{name}}', thresholds=[(80, 'orange'), (95, 'red')])
 b.graph('OOM events per container', named(f'increase(container_oom_events_total{{{CG}}}[1h])'), legend='{{name}}', decimals=0)
-b.graph('Restarts by Docker', f'returnit_container_restart_count{{{APP}}}', legend='{{name}}', decimals=0)
+b.graph('Restarts by Docker', f'returnit_container_restart_count{{{ALL}}}', legend='{{name}}', decimals=0)
 b.graph('Running for', named(f'time() - container_start_time_seconds{{{CG}}}'), unit='s', legend='{{name}}')
 b.write()
 
@@ -331,11 +327,11 @@ PUB = 'job=~"blackbox-(http|redirect|apk)",name!="API (internal)"'
 INT = 'name=~"API \\\\(internal\\\\)|Postgres|Redis|MinIO|Keycloak"'
 NET = 'job="blackbox-icmp"'
 b = Board('returnit-uptime', 'ReturnIt uptime', 'Probes from the server every minute: public sites through Cloudflare, internal services, router, internet.')
-b.stat('Endpoints failing', 'count(probe_success == 0) or vector(0)', w=6, h=5, thresholds=[(1, 'red')], decimals=0)
-b.stat('Endpoints slow (> 3 s)', 'count(probe_duration_seconds > 3) or vector(0)', w=6, h=5, thresholds=[(1, 'orange')], decimals=0)
-b.stat('Certificates ending < 14 days', 'count((probe_ssl_earliest_cert_expiry - time()) / 86400 < 14) or vector(0)', w=6, h=5,
+b.stat('Endpoints failing', 'count(probe_success{job!="blackbox-fome"} == 0) or vector(0)', w=6, h=5, thresholds=[(1, 'red')], decimals=0)
+b.stat('Endpoints slow (> 3 s)', 'count(probe_duration_seconds{job!="blackbox-fome"} > 3) or vector(0)', w=6, h=5, thresholds=[(1, 'orange')], decimals=0)
+b.stat('Certificates ending < 14 days', 'count((probe_ssl_earliest_cert_expiry{job!="blackbox-fome"} - time()) / 86400 < 14) or vector(0)', w=6, h=5,
        thresholds=[(1, 'orange')], decimals=0, desc='Cloudflare renews the edge certificates by itself; this only warns if it does not.')
-b.panel('stat', 'Endpoints up / watched', ['sum(probe_success)', 'count(probe_success)'], w=6, h=5, legend=['up', 'watched'], decimals=0)
+b.panel('stat', 'Endpoints up / watched', ['sum(probe_success{job!="blackbox-fome"})', 'count(probe_success{job!="blackbox-fome"})'], w=6, h=5, legend=['up', 'watched'], decimals=0)
 b.probe_table('Public (through Cloudflare, as users reach it)', PUB, h=8)
 b.probe_table('Internal services (on the server, no Cloudflare)', INT, h=7, cert=False)
 b.probe_table('Network (Wi-Fi to the router, and the internet)', NET, h=4, cert=False,
@@ -392,37 +388,82 @@ b.graph('Stored per bucket', 'minio_bucket_usage_total_bytes', unit='bytes', leg
 b.graph('Files per bucket', 'minio_bucket_usage_object_total', legend='{{bucket}}', decimals=0)
 b.write()
 
-# 7. Fome: the other app on this machine, from its logs (Loki)
+# 7 and 8. Fome, the other app on this machine (folder "Fome"): an overview, and a log explorer to dig in.
+LOKI = {'type': 'loki', 'uid': 'loki'}
 APPLOG = '{project="fome", service="app"}'
 REQLOG = APPLOG + ' | json | msg="request" | route!="GET /health"'
+DURATION = REQLOG + ' | unwrap duration_ms | __error__=""'
+# app logs JSON, the backup logs level=..., cloudflared logs ERR/WRN: levels and failures are matched on the line
+TROUBLE = r'"status":[45][0-9]{2}|"level":"(WARN|ERROR)"|level=(warn|error|fatal)| (WRN|ERR|FTL) '
+# parse what is JSON, keep the rest
+PARSE = ' | json | drop __error__, __error_details__'
+SHORT = (' | line_format `{{ if .route }}{{ .status }}  {{ .route }}  {{ .duration_ms }} ms  id={{ .request_id }}'
+         '{{ if .error_type }}  {{ .error_type }} {{ .pg_code }} {{ .pg_table }} {{ .pg_constraint }}{{ end }}'
+         '{{ else }}{{ __line__ }}{{ end }}`')
+PROBE = 'job="blackbox-fome"'
 
 
 def count(selector, window='$__range'):
     return f'sum(count_over_time({selector} [{window}])) or vector(0)'
 
 
-b = Board('fome', 'Fome', 'Fome: its containers (the cAdvisor numbers already collected) and its API requests from the logs (kept 15 days).')
-# containers: Prometheus
-FOME = 'name=~"keuangan-.*",name!~".*migrate.*"'
-FOME_JOIN = f' * on (id) group_left (name) returnit_container_info{{{FOME}}}'
-b.row('Containers')
-b.stat('Health', f'returnit_container_healthy{{{FOME}}}', w=12, legend='{{name}}', mappings=UPDOWN, base='red', thresholds=[(1, 'green')])
-b.stat('Running', f'sum(returnit_container_running{{{FOME}}})', w=6)
-b.stat('Restarts by Docker', f'sum(returnit_container_restart_count{{{FOME}}})', w=6, thresholds=[(1, 'orange'), (5, 'red')], decimals=0)
-b.graph('CPU (1.0 = one full core)', f'sum by (name) (rate(container_cpu_usage_seconds_total{{{CG}}}[5m]){FOME_JOIN})', unit='percentunit', legend='{{name}}')
-b.graph('Memory', f'container_memory_working_set_bytes{{{CG}}}{FOME_JOIN}', unit='bytes', legend='{{name}}')
-# requests: Loki
-b.ds = {'type': 'loki', 'uid': 'loki'}
-b.row('Requests in the selected time range')
-b.stat('Requests', count(REQLOG), w=6, instant=True, decimals=0, desc='Health checks are not counted.')
-b.stat('Server errors (5xx)', count(REQLOG + ' | status>=500'), w=6, instant=True, decimals=0, thresholds=[(1, 'red')])
-b.stat('Refused (401, 403)', count(REQLOG + ' | status=~"401|403"'), w=6, instant=True, decimals=0, thresholds=[(20, 'orange'), (200, 'red')])
-b.stat('Rate limited (429)', count(REQLOG + ' | status=429'), w=6, instant=True, decimals=0, thresholds=[(1, 'orange'), (50, 'red')])
-b.row('Over time')
+b = Board('fome-overview', 'Fome', 'Is Fome up, is it fast, what is failing. To read the logs themselves open the Fome log explorer (top right).')
+b.tag, b.out = 'fome', OUT + '-fome'
+b.stat('API', f'probe_success{{{PROBE}}}', w=3, mappings=UPDOWN, base='red', thresholds=[(1, 'green')])
+b.stat('Uptime 24 h', f'avg_over_time(probe_success{{{PROBE}}}[24h]) * 100', w=3, unit='percent', decimals=2, base='red',
+       thresholds=[(99, 'orange'), (99.9, 'green')])
+b.stat('From outside', f'probe_duration_seconds{{{PROBE}}}', w=3, unit='s', thresholds=[(1, 'orange'), (3, 'red')],
+       desc='Time the health check takes through Cloudflare and back.')
+b.stat('Certificate', f'(probe_ssl_earliest_cert_expiry{{{PROBE}}} - time()) / 86400', w=3, unit='suffix: days', decimals=0,
+       base='red', thresholds=[(7, 'orange'), (14, 'green')])
+b.ds = LOKI
+b.stat('Requests', count(REQLOG), w=3, instant=True, decimals=0, desc='In the selected time range, health checks not counted.')
+b.stat('Server errors (5xx)', count(REQLOG + ' | status>=500'), w=3, instant=True, decimals=0, thresholds=[(1, 'red')])
+b.stat('Refused (401, 403)', count(REQLOG + ' | status=~"401|403"'), w=3, instant=True, decimals=0, thresholds=[(20, 'orange'), (200, 'red')])
+b.stat('Rate limited (429)', count(REQLOG + ' | status=429'), w=3, instant=True, decimals=0, thresholds=[(1, 'orange'), (50, 'red')])
+b.row('Traffic')
 b.graph('Requests by status', f'sum by (status) (count_over_time({REQLOG} [$__auto]))', legend='{{status}}', stack=True)
-b.graph('Response time p95 by route', f'quantile_over_time(0.95, {REQLOG} | unwrap duration_ms | __error__="" [$__auto]) by (route)',
-        unit='ms', legend='{{route}}')
-b.row('Lines')
-b.logs('Failed requests and warnings', APPLOG + ' | json | status>=400 or level=~"WARN|ERROR"')
-b.logs('All Fome logs', '{project="fome"}')
+b.graph('Response time (all routes)', [f'quantile_over_time({q}, {DURATION} [$__auto]) by (service)' for q in (0.5, 0.95)],
+        unit='ms', legend=['p50', 'p95'])
+b.panel('bargauge', 'Busiest routes', f'topk(10, sum by (route) (count_over_time({REQLOG} [$__range])))', h=10,
+        legend='{{route}}', instant=True, bars='basic', minv=0, base='blue', decimals=0)
+b.panel('bargauge', 'Slowest routes (p95)', f'topk(10, quantile_over_time(0.95, {DURATION} [$__range]) by (route))', h=10,
+        unit='ms', legend='{{route}}', instant=True, bars='basic', minv=0, thresholds=[(500, 'orange'), (2000, 'red')])
+b.row('Problems')
+b.logs('Errors, warnings and refused requests', '{project="fome"} |~ `' + TROUBLE + '`' + PARSE + SHORT)
+b.write()
+
+
+def choice(name, label, pairs):
+    """A dropdown with one choice: pairs of (text, value), the first one selected."""
+    return {'type': 'custom', 'name': name, 'label': label, 'query': ','.join(f'{t} : {v}' for t, v in pairs),
+            'current': {'text': pairs[0][0], 'value': pairs[0][1]},
+            'options': [{'text': t, 'value': v, 'selected': i == 0} for i, (t, v) in enumerate(pairs)]}
+
+
+def textbox(name, label):
+    return {'type': 'textbox', 'name': name, 'label': label, 'query': '', 'current': {'text': '', 'value': ''},
+            'options': [{'text': '', 'value': '', 'selected': True}]}
+
+
+SERVICES = ['app', 'backup', 'cloudflared']
+b = Board('fome-logs', 'Fome log explorer', 'Every Fome log line, with filters. Click a line to see all its fields. Kept 15 days.')
+b.tag, b.out, b.ds = 'fome', OUT + '-fome', LOKI
+b.variables = [
+    {'type': 'custom', 'name': 'service', 'label': 'Service', 'query': ','.join(SERVICES), 'multi': True, 'includeAll': True,
+     'allValue': '.+', 'current': {'text': ['All'], 'value': ['$__all']},
+     'options': [{'text': 'All', 'value': '$__all', 'selected': True}] + [{'text': s, 'value': s, 'selected': False} for s in SERVICES]},
+    choice('level', 'Level', [('All', '.*'), ('Error', '"level":"ERROR"|level=(error|fatal)| (ERR|FTL) '),
+                              ('Warning', '"level":"WARN"|level=warn| WRN ')]),
+    choice('status', 'Status', [('All', '.*'), ('2xx', '2..'), ('4xx', '4..'), ('5xx', '5..')]),
+    choice('health', 'Health checks', [('Hide', 'GET /health'), ('Show', 'none')]),
+    textbox('route', 'Route contains'),
+    textbox('request_id', 'Request ID'),
+    textbox('search', 'Search text'),
+]
+PICKED = ('{project="fome", service=~"$service"} |~ `$level` |= `$request_id` |~ `(?i)$search`' + PARSE
+          + ' | route!="$health" | status=~"$status" | route=~".*$route.*"')
+b.graph('Lines over time', f'sum by (service) (count_over_time({PICKED} [$__auto]))', w=24, h=6, legend='{{service}}', stack=True)
+b.panels[-1]['fieldConfig']['defaults']['custom'].update({'drawStyle': 'bars', 'fillOpacity': 70, 'lineWidth': 0})
+b.logs('Log lines', PICKED + SHORT, h=22)
 b.write()

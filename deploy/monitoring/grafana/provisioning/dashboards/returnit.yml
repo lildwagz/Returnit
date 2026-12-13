@@ -3,7 +3,7 @@ providers:
   - name: ReturnIt
     folder: ReturnIt
     type: file
-    disableDeletion: true
+    disableDeletion: false  # a dashboard removed from the repo disappears here too
     allowUiUpdates: false
     options:
       path: /var/lib/grafana/dashboards

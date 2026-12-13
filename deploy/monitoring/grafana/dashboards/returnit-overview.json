@@ -343,7 +343,7 @@
       "gridPos": {
         "x": 0,
         "y": 7,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "fieldConfig": {
@@ -403,9 +403,9 @@
         }
       ],
       "gridPos": {
-        "x": 4,
+        "x": 8,
         "y": 7,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "fieldConfig": {
@@ -448,7 +448,7 @@
     {
       "id": 9,
       "type": "stat",
-      "title": "OOM kills (24 h)",
+      "title": "Unhealthy containers",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -460,14 +460,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "increase(node_vmstat_oom_kill[24h])",
+          "expr": "count(returnit_container_healthy{name=~\"returnit-prod-.*\"} == 0) or vector(0)",
           "legendFormat": "__auto"
         }
       ],
       "gridPos": {
-        "x": 8,
+        "x": 16,
         "y": 7,
-        "w": 4,
+        "w": 8,
         "h": 4
       },
       "fieldConfig": {
@@ -492,7 +492,6 @@
         },
         "overrides": []
       },
-      "description": "Processes the kernel killed for lack of memory, on the whole machine.",
       "options": {
         "reduceOptions": {
           "calcs": [
@@ -511,203 +510,6 @@
     },
     {
       "id": 10,
-      "type": "stat",
-      "title": "Memory used",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
-          "legendFormat": "__auto"
-        }
-      ],
-      "gridPos": {
-        "x": 12,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 92
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "Disk used",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"})",
-          "legendFormat": "__auto"
-        }
-      ],
-      "gridPos": {
-        "x": 16,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 90
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "Unhealthy containers",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(returnit_container_healthy{name=~\"returnit-prod-.*\"} == 0) or vector(0)",
-          "legendFormat": "__auto"
-        }
-      ],
-      "gridPos": {
-        "x": 20,
-        "y": 7,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "auto",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 13,
       "type": "row",
       "title": "Speed and traffic",
       "collapsed": false,
@@ -720,7 +522,7 @@
       "panels": []
     },
     {
-      "id": 14,
+      "id": 11,
       "type": "timeseries",
       "title": "Response time (public, end to end)",
       "datasource": {
@@ -785,7 +587,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 12,
       "type": "timeseries",
       "title": "Requests per second by site",
       "datasource": {
@@ -850,7 +652,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 13,
       "type": "timeseries",
       "title": "Responses by status class",
       "datasource": {
@@ -915,7 +717,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 14,
       "type": "timeseries",
       "title": "Queue tasks by state",
       "datasource": {
@@ -979,7 +781,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 15,
       "type": "row",
       "title": "Collectors",
       "collapsed": false,
@@ -992,7 +794,7 @@
       "panels": []
     },
     {
-      "id": 19,
+      "id": 16,
       "type": "stat",
       "title": "Scrape targets",
       "datasource": {
