@@ -81,6 +81,18 @@ for t in $([ "$docker_ok" = 1 ] && echo account_emails identity_deletions object
 	if [ -z "$n" ]; then add "Cannot read table $t"; elif [ "$n" -gt 0 ]; then add "$n item(s) stuck in $t (see worker logs)"; fi
 done
 
+# 7. Fome, the other app on this machine: is it up, and did its last 5 minutes of log show trouble. The messages
+# carry no counts, so an ongoing problem is mailed once every 6 hours, not on every run.
+curl -fsS -m 15 "${MONITOR_FOME_URL:-https://api.fome.site/health}" >/dev/null 2>&1 ||
+	add "Fome API does not answer"
+if [ "$docker_ok" = 1 ]; then
+	fome="$(docker logs --since 5m keuangan-app-1 2>&1)"
+	n="$(printf '%s\n' "$fome" | grep -cE '"status":5[0-9]{2}')"
+	[ "$n" -ge "${MONITOR_FOME_5XX:-5}" ] && add "Fome: many server errors (5xx), see the Fome dashboard"
+	n="$(printf '%s\n' "$fome" | grep -cE '"status":(401|403|429)')"
+	[ "$n" -ge "${MONITOR_FOME_REFUSED:-50}" ] && add "Fome: burst of refused requests (401/403/429), see the Fome dashboard"
+fi
+
 # --- report ---
 now="$(date +%s)"
 sig="$(printf '%s\n' "${problems[@]:-}" | sha256sum | cut -c1-16)"

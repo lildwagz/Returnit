@@ -11,7 +11,8 @@
 #   Caddy           requests, status codes and latency per site (Caddyfile.tunnel metrics, port 9180)
 #   blackbox        uptime and response time of the public sites, internal services, router and internet
 #   postgres / redis exporters, MinIO's own metrics, the worker's /metrics
-# Together about 0.6 to 0.9 GB of memory (hard limits below).
+#   loki + alloy    logs of Fome (app, backup, tunnel)
+# Together about 0.8 to 1.4 GB of memory (hard limits below).
 x-monitoring: &monitoring
   restart: unless-stopped
   logging:
@@ -130,10 +131,35 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
     mem_limit: 48m
 
+  # Logs of Fome, the other app on this machine (compose project "keuangan"): Alloy reads them from Docker, Loki
+  # keeps them 15 days. Its database log is left out: Postgres errors can quote row values.
+  loki:
+    <<: *monitoring
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    mem_limit: 384m
+
+  alloy:
+    <<: *monitoring
+    image: grafana/alloy:v1.22.1
+    command:
+      - run
+      - --disable-reporting
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+    mem_limit: 192m
+
   grafana:
     <<: *monitoring
     image: grafana/grafana-oss:12.1.1
-    depends_on: [prometheus]
+    depends_on: [prometheus, loki]
     environment:
       GF_SERVER_ROOT_URL: https://monitor.${DOMAIN}/
       GF_SECURITY_ADMIN_USER: admin
@@ -157,3 +183,5 @@ volumes:
   prometheus-data:
   grafana-data:
   monitoring-textfile:
+  loki-data:
+  alloy-data:
