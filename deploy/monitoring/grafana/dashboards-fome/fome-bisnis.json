@@ -1,7 +1,7 @@
 {
   "uid": "fome-bisnis",
   "title": "Fome bisnis",
-  "description": "Who uses Fome and who pays. Contains names and e-mail addresses: personal data, keep it to yourself. Revenue in rupiah is in Play Console.",
+  "description": "Who uses Fome, who pays, who needs a nudge. Contains names and e-mail addresses: personal data.",
   "tags": [
     "fome"
   ],
@@ -18,21 +18,24 @@
   "panels": [
     {
       "id": 1,
-      "type": "row",
-      "title": "Users",
-      "collapsed": false,
+      "type": "text",
+      "title": "",
+      "transparent": true,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 1
+        "h": 2
       },
-      "panels": []
+      "options": {
+        "mode": "markdown",
+        "content": "Siapa yang memakai Fome, siapa yang membayar, dan siapa yang perlu disapa. Diperbarui tiap 5 menit. Ada **nama dan email** di sini, jadi jangan dibagikan. Pendapatan dalam rupiah ada di Play Console."
+      }
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "Total users",
+      "title": "Total pengguna",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -44,17 +47,17 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna",
+          "rawSql": "SELECT d AS time, (SELECT count(*) FROM statistik.pengguna WHERE daftar <= d) AS \"Pengguna\" FROM generate_series($__timeFrom()::timestamptz, $__timeTo()::timestamptz, interval '1 day') AS d",
           "rawQuery": true,
           "editorMode": "code",
-          "format": "table"
+          "format": "time_series"
         }
       ],
       "gridPos": {
         "x": 0,
-        "y": 1,
-        "w": 4,
-        "h": 4
+        "y": 2,
+        "w": 6,
+        "h": 5
       },
       "fieldConfig": {
         "defaults": {
@@ -68,7 +71,8 @@
             ]
           },
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
           "decimals": 0
         },
@@ -83,17 +87,18 @@
           "values": false
         },
         "colorMode": "value",
-        "graphMode": "none",
+        "graphMode": "area",
         "textMode": "value",
         "justifyMode": "center",
-        "orientation": "auto",
+        "orientation": "vertical",
         "wideLayout": true
-      }
+      },
+      "description": "Semua akun, termasuk admin dan akun uji. Garisnya menunjukkan pertumbuhan pada rentang waktu yang dipilih."
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "New, 7 days",
+      "title": "Pengguna baru",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -105,17 +110,17 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE daftar >= now() - interval '7 days'",
+          "rawSql": "SELECT count(*) FILTER (WHERE daftar >= now() - interval '7 days') AS \"7 hari ini\", count(*) FILTER (WHERE daftar >= now() - interval '14 days' AND daftar < now() - interval '7 days') AS \"7 hari sebelumnya\" FROM statistik.pengguna",
           "rawQuery": true,
           "editorMode": "code",
           "format": "table"
         }
       ],
       "gridPos": {
-        "x": 4,
-        "y": 1,
-        "w": 4,
-        "h": 4
+        "x": 6,
+        "y": 2,
+        "w": 6,
+        "h": 5
       },
       "fieldConfig": {
         "defaults": {
@@ -129,11 +134,28 @@
             ]
           },
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
           "decimals": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "7 hari sebelumnya"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -145,16 +167,16 @@
         },
         "colorMode": "value",
         "graphMode": "none",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
-        "orientation": "auto",
+        "orientation": "vertical",
         "wideLayout": true
       }
     },
     {
       "id": 4,
       "type": "stat",
-      "title": "New, 30 days",
+      "title": "Aktif 7 hari terakhir",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -166,7 +188,273 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE daftar >= now() - interval '30 days'",
+          "rawSql": "SELECT count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') AS \"Orang\", 100.0 * count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') / nullif(count(*), 0) AS \"Dari semua pengguna\" FROM statistik.pengguna",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 2,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dari semua pengguna"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "description": "Membuka app (ada permintaan ke server) dalam 7 hari."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Premium berbayar",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT count(*) FILTER (WHERE langganan IN ('premium', 'masa tenggang', 'dibatalkan')) AS \"Orang\", 100.0 * count(*) FILTER (WHERE langganan IN ('premium', 'masa tenggang', 'dibatalkan')) / nullif(count(*) FILTER (WHERE langganan NOT IN ('admin', 'uji')), 0) AS \"Konversi\" FROM statistik.pengguna",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 2,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Konversi"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "description": "Aktif, masa tenggang, atau sudah dibatalkan tetapi masa bayarnya belum habis. Konversi dihitung tanpa admin dan akun uji."
+    },
+    {
+      "id": 6,
+      "type": "bargauge",
+      "title": "Daftar, aktif, bayar",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT count(*) AS \"Daftar\", count(*) FILTER (WHERE terakhir_aktif >= now() - interval '30 days') AS \"Aktif 30 hari\", count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') AS \"Aktif 7 hari\", count(*) FILTER (WHERE langganan IN ('premium', 'masa tenggang', 'dibatalkan')) AS \"Premium\" FROM statistik.pengguna",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Aktif 30 hari"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "semi-dark-blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Aktif 7 hari"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "light-blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Premium"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "minVizHeight": 24,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "piechart",
+      "title": "Status langganan",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT count(*) FILTER (WHERE langganan = 'gratis') AS \"Gratis\", count(*) FILTER (WHERE langganan = 'coba gratis') AS \"Coba gratis\", count(*) FILTER (WHERE langganan IN ('premium', 'masa tenggang')) AS \"Premium\", count(*) FILTER (WHERE langganan = 'dibatalkan') AS \"Dibatalkan\", count(*) FILTER (WHERE langganan IN ('tertahan', 'dijeda', 'menunggu bayar')) AS \"Bayar bermasalah\", count(*) FILTER (WHERE langganan = 'berakhir') AS \"Berakhir\", count(*) FILTER (WHERE langganan IN ('uji', 'admin')) AS \"Uji dan admin\" FROM statistik.pengguna",
           "rawQuery": true,
           "editorMode": "code",
           "format": "table"
@@ -174,9 +462,9 @@
       ],
       "gridPos": {
         "x": 8,
-        "y": 1,
-        "w": 4,
-        "h": 4
+        "y": 7,
+        "w": 8,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -190,11 +478,116 @@
             ]
           },
           "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
+            "mode": "palette-classic"
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gratis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Coba gratis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Premium"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dibatalkan"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bayar bermasalah"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Berakhir"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uji dan admin"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "reduceOptions": {
@@ -204,535 +597,25 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Active, 7 days",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE terakhir_aktif >= now() - interval '7 days'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
+        "pieType": "donut",
+        "displayLabels": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value"
+          ]
         }
-      ],
-      "gridPos": {
-        "x": 12,
-        "y": 1,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "description": "Opened the app (any request with their session) in the last 7 days.",
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 6,
-      "type": "stat",
-      "title": "Active, 30 days",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE terakhir_aktif >= now() - interval '30 days'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 16,
-        "y": 1,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Blocked",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE diblokir",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 20,
-        "y": 1,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
       }
     },
     {
       "id": 8,
-      "type": "row",
-      "title": "Subscriptions",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 9,
-      "type": "stat",
-      "title": "Paying Premium",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE langganan IN ('premium', 'masa tenggang', 'dibatalkan')",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 5,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "description": "Active, in grace period, or cancelled but still inside the paid period.",
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 10,
-      "type": "stat",
-      "title": "Free trial",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE langganan = 'coba gratis'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 5,
-        "y": 6,
-        "w": 5,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "Cancelled, still active",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE langganan = 'dibatalkan'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 10,
-        "y": 6,
-        "w": 5,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "Trial or cancelled, ends in 7 days",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE langganan IN ('coba gratis', 'dibatalkan') AND berakhir < now() + interval '7 days'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 15,
-        "y": 6,
-        "w": 5,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 13,
-      "type": "stat",
-      "title": "Test accounts",
-      "datasource": {
-        "type": "grafana-postgresql-datasource",
-        "uid": "fome-db"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "fome-db"
-          },
-          "rawSql": "SELECT count(*) FROM statistik.pengguna WHERE langganan = 'uji'",
-          "rawQuery": true,
-          "editorMode": "code",
-          "format": "table"
-        }
-      ],
-      "gridPos": {
-        "x": 20,
-        "y": 6,
-        "w": 4,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "description": "Premium set by hand for testing.",
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "wideLayout": true
-      }
-    },
-    {
-      "id": 14,
-      "type": "row",
-      "title": "Growth",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 10,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
-    },
-    {
-      "id": 15,
       "type": "timeseries",
-      "title": "Sign-ups per day",
+      "title": "Pertumbuhan pengguna",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -744,17 +627,17 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT date_trunc('day', daftar AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta' AS time, count(*) AS users FROM statistik.pengguna WHERE $__timeFilter(daftar) GROUP BY 1 ORDER BY 1",
+          "rawSql": "SELECT d AS time, (SELECT count(*) FROM statistik.pengguna WHERE daftar <= d) AS \"Pengguna\" FROM generate_series($__timeFrom()::timestamptz, $__timeTo()::timestamptz, interval '1 day') AS d",
           "rawQuery": true,
           "editorMode": "code",
           "format": "time_series"
         }
       ],
       "gridPos": {
-        "x": 0,
-        "y": 11,
-        "w": 12,
-        "h": 7
+        "x": 16,
+        "y": 7,
+        "w": 8,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -772,9 +655,10 @@
             "fixedColor": "blue"
           },
           "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 70,
-            "lineWidth": 0,
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 20,
             "showPoints": "never"
           },
           "decimals": 0,
@@ -789,12 +673,26 @@
         "tooltip": {
           "mode": "single"
         }
-      }
+      },
+      "description": "Jumlah akun dari hari ke hari."
     },
     {
-      "id": 16,
-      "type": "timeseries",
-      "title": "Transactions recorded per day",
+      "id": 9,
+      "type": "row",
+      "title": "Perlu perhatian",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Coba gratis atau dibatalkan, habis dalam 14 hari",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -806,16 +704,449 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT tanggal::timestamp AT TIME ZONE 'Asia/Jakarta' AS time, jumlah AS transactions FROM statistik.transaksi_harian WHERE $__timeFilter(tanggal::timestamp AT TIME ZONE 'Asia/Jakarta') ORDER BY 1",
+          "rawSql": "SELECT email AS \"Email\", nama AS \"Nama\", langganan AS \"Status\", ceil(extract(epoch FROM berakhir - now()) / 86400) AS \"Sisa\" FROM statistik.pengguna WHERE langganan IN ('coba gratis', 'dibatalkan', 'masa tenggang') AND berakhir < now() + interval '14 days' ORDER BY berakhir",
           "rawQuery": true,
           "editorMode": "code",
-          "format": "time_series"
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "Belum ada yang akan habis"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "premium": {
+                        "color": "green",
+                        "text": "premium",
+                        "index": 0
+                      },
+                      "coba gratis": {
+                        "color": "blue",
+                        "text": "coba gratis",
+                        "index": 1
+                      },
+                      "masa tenggang": {
+                        "color": "yellow",
+                        "text": "masa tenggang",
+                        "index": 2
+                      },
+                      "dibatalkan": {
+                        "color": "orange",
+                        "text": "dibatalkan",
+                        "index": 3
+                      },
+                      "tertahan": {
+                        "color": "orange",
+                        "text": "tertahan",
+                        "index": 4
+                      },
+                      "dijeda": {
+                        "color": "orange",
+                        "text": "dijeda",
+                        "index": 5
+                      },
+                      "menunggu bayar": {
+                        "color": "orange",
+                        "text": "menunggu bayar",
+                        "index": 6
+                      },
+                      "berakhir": {
+                        "color": "red",
+                        "text": "berakhir",
+                        "index": 7
+                      },
+                      "uji": {
+                        "color": "purple",
+                        "text": "uji",
+                        "index": 8
+                      },
+                      "gratis": {
+                        "color": "transparent",
+                        "text": "gratis",
+                        "index": 9
+                      },
+                      "admin": {
+                        "color": "transparent",
+                        "text": "admin",
+                        "index": 10
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sisa"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: hari"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "hari ini",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 4
+                    },
+                    {
+                      "color": "text",
+                      "value": 8
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "description": "Orang yang sebentar lagi kembali gratis."
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Sudah 14 hari atau lebih tidak membuka app",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT email AS \"Email\", nama AS \"Nama\", langganan AS \"Status\", floor(extract(epoch FROM now() - terakhir_aktif) / 86400) AS \"Sudah\" FROM statistik.pengguna WHERE langganan <> 'admin' AND (terakhir_aktif IS NULL OR terakhir_aktif < now() - interval '14 days') ORDER BY terakhir_aktif NULLS FIRST LIMIT 100",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
         }
       ],
       "gridPos": {
         "x": 12,
-        "y": 11,
+        "y": 16,
         "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          },
+          "noValue": "Semua masih rajin membuka"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "premium": {
+                        "color": "green",
+                        "text": "premium",
+                        "index": 0
+                      },
+                      "coba gratis": {
+                        "color": "blue",
+                        "text": "coba gratis",
+                        "index": 1
+                      },
+                      "masa tenggang": {
+                        "color": "yellow",
+                        "text": "masa tenggang",
+                        "index": 2
+                      },
+                      "dibatalkan": {
+                        "color": "orange",
+                        "text": "dibatalkan",
+                        "index": 3
+                      },
+                      "tertahan": {
+                        "color": "orange",
+                        "text": "tertahan",
+                        "index": 4
+                      },
+                      "dijeda": {
+                        "color": "orange",
+                        "text": "dijeda",
+                        "index": 5
+                      },
+                      "menunggu bayar": {
+                        "color": "orange",
+                        "text": "menunggu bayar",
+                        "index": 6
+                      },
+                      "berakhir": {
+                        "color": "red",
+                        "text": "berakhir",
+                        "index": 7
+                      },
+                      "uji": {
+                        "color": "purple",
+                        "text": "uji",
+                        "index": 8
+                      },
+                      "gratis": {
+                        "color": "transparent",
+                        "text": "gratis",
+                        "index": 9
+                      },
+                      "admin": {
+                        "color": "transparent",
+                        "text": "admin",
+                        "index": 10
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sudah"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: hari"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "hari ini",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "orange",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 31
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "md",
+        "footer": {
+          "show": false
+        }
+      },
+      "description": "Kandidat yang akan berhenti memakai. Kolom Sudah kosong berarti belum pernah membuka lagi."
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Aktivitas mencatat",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Transaksi dicatat per hari (semua pengguna)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT d AS time, coalesce((SELECT jumlah FROM statistik.transaksi_harian WHERE tanggal = (d AT TIME ZONE 'Asia/Jakarta')::date), 0) AS \"Transaksi\" FROM generate_series($__timeFrom()::timestamptz, $__timeTo()::timestamptz, interval '1 day') AS d",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 18,
         "h": 7
       },
       "fieldConfig": {
@@ -844,7 +1175,6 @@
         },
         "overrides": []
       },
-      "description": "All users together. Opening balances and deleted entries are not counted.",
       "options": {
         "legend": {
           "showLegend": false
@@ -852,25 +1182,13 @@
         "tooltip": {
           "mode": "single"
         }
-      }
-    },
-    {
-      "id": 17,
-      "type": "row",
-      "title": "Everyone",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 24,
-        "h": 1
       },
-      "panels": []
+      "description": "Saldo awal dan yang sudah dihapus tidak dihitung."
     },
     {
-      "id": 18,
-      "type": "table",
-      "title": "Users",
+      "id": 14,
+      "type": "stat",
+      "title": "Total transaksi",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -882,17 +1200,17 @@
             "type": "grafana-postgresql-datasource",
             "uid": "fome-db"
           },
-          "rawSql": "SELECT email AS \"E-mail\", nama AS \"Name\", daftar AS \"Signed up\", terakhir_aktif AS \"Last active\", langganan AS \"Subscription\", berakhir AS \"Ends\", mata_uang AS \"Currency\", diblokir AS \"Blocked\" FROM statistik.pengguna ORDER BY daftar DESC LIMIT 1000",
+          "rawSql": "SELECT coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() AT TIME ZONE 'Asia/Jakarta')::date - 7), 0) AS \"7 hari ini\", coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() AT TIME ZONE 'Asia/Jakarta')::date - 14 AND tanggal <= (now() AT TIME ZONE 'Asia/Jakarta')::date - 7), 0) AS \"7 hari sebelumnya\" FROM statistik.transaksi_harian",
           "rawQuery": true,
           "editorMode": "code",
           "format": "table"
         }
       ],
       "gridPos": {
-        "x": 0,
-        "y": 19,
-        "w": 24,
-        "h": 14
+        "x": 18,
+        "y": 25,
+        "w": 6,
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
@@ -901,6 +1219,97 @@
             "steps": [
               {
                 "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "7 hari sebelumnya"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Semua pengguna",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Daftar pengguna",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT email AS \"Email\", concat(nama, CASE WHEN diblokir THEN ' (diblokir)' END) AS \"Nama\", langganan AS \"Status\", floor(extract(epoch FROM now() - terakhir_aktif) / 86400) AS \"Terakhir aktif\", daftar AS \"Daftar\", berakhir AS \"Berakhir\", mata_uang AS \"Mata uang\" FROM statistik.pengguna ORDER BY daftar DESC LIMIT 1000",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
                 "value": null
               }
             ]
@@ -920,36 +1329,194 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Signed up"
+              "options": "Status"
             },
             "properties": [
               {
-                "id": "unit",
-                "value": "dateTimeAsIso"
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "premium": {
+                        "color": "green",
+                        "text": "premium",
+                        "index": 0
+                      },
+                      "coba gratis": {
+                        "color": "blue",
+                        "text": "coba gratis",
+                        "index": 1
+                      },
+                      "masa tenggang": {
+                        "color": "yellow",
+                        "text": "masa tenggang",
+                        "index": 2
+                      },
+                      "dibatalkan": {
+                        "color": "orange",
+                        "text": "dibatalkan",
+                        "index": 3
+                      },
+                      "tertahan": {
+                        "color": "orange",
+                        "text": "tertahan",
+                        "index": 4
+                      },
+                      "dijeda": {
+                        "color": "orange",
+                        "text": "dijeda",
+                        "index": 5
+                      },
+                      "menunggu bayar": {
+                        "color": "orange",
+                        "text": "menunggu bayar",
+                        "index": 6
+                      },
+                      "berakhir": {
+                        "color": "red",
+                        "text": "berakhir",
+                        "index": 7
+                      },
+                      "uji": {
+                        "color": "purple",
+                        "text": "uji",
+                        "index": 8
+                      },
+                      "gratis": {
+                        "color": "transparent",
+                        "text": "gratis",
+                        "index": 9
+                      },
+                      "admin": {
+                        "color": "transparent",
+                        "text": "admin",
+                        "index": 10
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Last active"
+              "options": "Terakhir aktif"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "dateTimeAsIso"
+                "value": "suffix: hari lalu"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "hari ini",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 8
+                    },
+                    {
+                      "color": "red",
+                      "value": 31
+                    }
+                  ]
+                }
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Ends"
+              "options": "Daftar"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "dateTimeAsIso"
+                "value": "time:DD MMM YYYY"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Berakhir"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:DD MMM YYYY"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mata uang"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
               }
             ]
           }
@@ -957,11 +1524,12 @@
       },
       "options": {
         "showHeader": true,
-        "cellHeight": "sm",
+        "cellHeight": "md",
         "footer": {
           "show": false
         }
-      }
+      },
+      "description": "Klik judul kolom untuk mengurutkan. \"Terakhir aktif 0 hari\" berarti hari ini."
     }
   ],
   "templating": {

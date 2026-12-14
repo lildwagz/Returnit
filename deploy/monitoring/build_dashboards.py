@@ -200,31 +200,51 @@ class Board:
     def graph(self, title, exprs, **kw):
         self.panel('timeseries', title, exprs, **kw)
 
-    def sql(self, kind, title, query, w=4, h=4, desc=None, series=False, overrides=None):
-        """A panel fed by one SQL query (Postgres data source)."""
+    def sql(self, kind, title, query, w=4, h=4, desc=None, series=False, options=None, defaults=None,
+            overrides=None):
+        """A panel fed by one SQL query (Postgres data source). `options` and `defaults` extend the panel's own."""
         target = {'refId': 'A', 'datasource': self.ds, 'rawSql': ' '.join(query.split()), 'rawQuery': True,
                   'editorMode': 'code', 'format': 'time_series' if series else 'table'}
         d = {'thresholds': {'mode': 'absolute', 'steps': [{'color': 'blue', 'value': None}]},
-             'color': {'mode': 'thresholds'}}
-        p = {'id': len(self.panels) + 1, 'type': kind, 'title': title, 'datasource': self.ds, 'targets': [target],
-             'gridPos': self._place(w, h), 'fieldConfig': {'defaults': d, 'overrides': overrides or []}}
-        if desc:
-            p['description'] = desc
+             'color': {'mode': 'fixed', 'fixedColor': 'blue'}}
         if kind == 'stat':
             d['decimals'] = 0
-            p['options'] = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False},
-                            'colorMode': 'value', 'graphMode': 'none', 'textMode': 'value', 'justifyMode': 'center',
-                            'orientation': 'auto', 'wideLayout': True}
+            opts = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False},
+                    'colorMode': 'value', 'graphMode': 'area' if series else 'none',
+                    'textMode': 'value' if series else 'value_and_name', 'justifyMode': 'center',
+                    'orientation': 'vertical', 'wideLayout': True}
         elif kind == 'timeseries':
             d['custom'] = {'drawStyle': 'bars', 'fillOpacity': 70, 'lineWidth': 0, 'showPoints': 'never'}
-            d['color'] = {'mode': 'fixed', 'fixedColor': 'blue'}
-            d['decimals'] = 0
-            d['min'] = 0
-            p['options'] = {'legend': {'showLegend': False}, 'tooltip': {'mode': 'single'}}
+            d['decimals'], d['min'] = 0, 0
+            opts = {'legend': {'showLegend': False}, 'tooltip': {'mode': 'single'}}
+        elif kind == 'bargauge':
+            d['decimals'], d['min'] = 0, 0
+            opts = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False}, 'displayMode': 'basic',
+                    'orientation': 'horizontal', 'showUnfilled': True, 'valueMode': 'color', 'namePlacement': 'left',
+                    'sizing': 'auto', 'minVizHeight': 24}
+        elif kind == 'piechart':
+            d['color'] = {'mode': 'palette-classic'}
+            opts = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False}, 'pieType': 'donut',
+                    'displayLabels': [], 'tooltip': {'mode': 'single'},
+                    'legend': {'displayMode': 'table', 'placement': 'right', 'showLegend': True, 'values': ['value']}}
         else:
-            d['custom'] = {'align': 'auto', 'cellOptions': {'type': 'auto'}, 'filterable': True}
-            p['options'] = {'showHeader': True, 'cellHeight': 'sm', 'footer': {'show': False}}
+            d['color'] = {'mode': 'thresholds'}
+            d['thresholds']['steps'][0]['color'] = 'text'
+            d['custom'] = {'align': 'auto', 'cellOptions': {'type': 'auto'}, 'filterable': False}
+            opts = {'showHeader': True, 'cellHeight': 'md', 'footer': {'show': False}}
+        d.update(defaults or {})
+        opts.update(options or {})
+        p = {'id': len(self.panels) + 1, 'type': kind, 'title': title, 'datasource': self.ds, 'targets': [target],
+             'gridPos': self._place(w, h), 'fieldConfig': {'defaults': d, 'overrides': overrides or []},
+             'options': opts}
+        if desc:
+            p['description'] = desc
         self.panels.append(p)
+
+    def note(self, text, h=2):
+        """A line of plain words across the top."""
+        self.panels.append({'id': len(self.panels) + 1, 'type': 'text', 'title': '', 'transparent': True,
+                            'gridPos': self._place(24, h), 'options': {'mode': 'markdown', 'content': text}})
 
     def write(self):
         dash = {'uid': self.uid, 'title': self.title, 'description': self.description, 'tags': [self.tag],
@@ -560,47 +580,125 @@ b.logs('Log lines', PICKED + SHORT, h=22)
 b.write()
 
 
-# 9. Fome business: who the users are and who pays (folder "Fome"). Reads the statistik views of Fome's database as the
-# role keuangan_statistik, which can see account and subscription data and nothing of anyone's finances.
+# 9. Fome business: who the users are, who pays, and who needs a nudge (folder "Fome", in Indonesian). Reads the
+# statistik views of Fome's database as the role keuangan_statistik: account and subscription data, nothing of anyone's
+# finances.
 FOMEDB = {'type': 'grafana-postgresql-datasource', 'uid': 'fome-db'}
+ALLU = 'FROM statistik.pengguna'
 PAID = "langganan IN ('premium', 'masa tenggang', 'dibatalkan')"
-USERS = 'SELECT count(*) FROM statistik.pengguna'
+CUSTOMERS = "langganan NOT IN ('admin', 'uji')"
 WIB = "AT TIME ZONE 'Asia/Jakarta'"
+DAYS = "generate_series($__timeFrom()::timestamptz, $__timeTo()::timestamptz, interval '1 day') AS d"
+GROWTH = f'SELECT d AS time, (SELECT count(*) {ALLU} WHERE daftar <= d) AS "Pengguna" FROM {DAYS}'
+# one colour per subscription state, everywhere on this board
+STATES = {'premium': 'green', 'coba gratis': 'blue', 'masa tenggang': 'yellow', 'dibatalkan': 'orange',
+          'tertahan': 'orange', 'dijeda': 'orange', 'menunggu bayar': 'orange', 'berakhir': 'red', 'uji': 'purple',
+          'gratis': 'transparent', 'admin': 'transparent'}
 
 
-def asdate(column):
-    return {'matcher': {'id': 'byName', 'options': column}, 'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]}
+def field(name, *props):
+    return {'matcher': {'id': 'byName', 'options': name}, 'properties': [{'id': k, 'value': v} for k, v in props]}
 
 
-b = Board('fome-bisnis', 'Fome bisnis', 'Who uses Fome and who pays. Contains names and e-mail addresses: personal '
-          'data, keep it to yourself. Revenue in rupiah is in Play Console.')
+def paint(name, color):
+    return field(name, ('color', {'mode': 'fixed', 'fixedColor': color}))
+
+
+def status(column):
+    return field(column, ('custom.cellOptions', {'type': 'color-background', 'mode': 'basic'}), ('custom.width', 130),
+                 ('mappings', [{'type': 'value', 'options': {k: {'color': c, 'text': k, 'index': i}
+                                                             for i, (k, c) in enumerate(STATES.items())}}]))
+
+
+def date(column):
+    return field(column, ('unit', 'time:DD MMM YYYY'), ('custom.width', 120))
+
+
+def days(column, *steps, unit='hari'):
+    return field(column, ('unit', 'suffix: ' + unit), ('decimals', 0), ('custom.width', 130),
+                 ('mappings', [{'type': 'value', 'options': {'0': {'text': 'hari ini', 'index': 0}}}]),
+                 ('custom.cellOptions', {'type': 'color-text'}), ('color', {'mode': 'thresholds'}),
+                 ('thresholds', {'mode': 'absolute', 'steps': [{'color': c, 'value': v} for v, c in steps]}))
+
+
+b = Board('fome-bisnis', 'Fome bisnis', 'Who uses Fome, who pays, who needs a nudge. Contains names and e-mail '
+          'addresses: personal data.')
 b.tag, b.out, b.ds, b.also = 'fome', OUT + '-fome', FOMEDB, ('server',)
 b.time, b.refresh = 'now-90d', '5m'
-b.row('Users')
-b.sql('stat', 'Total users', USERS)
-b.sql('stat', 'New, 7 days', USERS + " WHERE daftar >= now() - interval '7 days'")
-b.sql('stat', 'New, 30 days', USERS + " WHERE daftar >= now() - interval '30 days'")
-b.sql('stat', 'Active, 7 days', USERS + " WHERE terakhir_aktif >= now() - interval '7 days'",
-      desc='Opened the app (any request with their session) in the last 7 days.')
-b.sql('stat', 'Active, 30 days', USERS + " WHERE terakhir_aktif >= now() - interval '30 days'")
-b.sql('stat', 'Blocked', USERS + ' WHERE diblokir')
-b.row('Subscriptions')
-b.sql('stat', 'Paying Premium', USERS + ' WHERE ' + PAID, w=5,
-      desc='Active, in grace period, or cancelled but still inside the paid period.')
-b.sql('stat', 'Free trial', USERS + " WHERE langganan = 'coba gratis'", w=5)
-b.sql('stat', 'Cancelled, still active', USERS + " WHERE langganan = 'dibatalkan'", w=5)
-b.sql('stat', 'Trial or cancelled, ends in 7 days', USERS + " WHERE langganan IN ('coba gratis', 'dibatalkan') "
-      "AND berakhir < now() + interval '7 days'", w=5)
-b.sql('stat', 'Test accounts', USERS + " WHERE langganan = 'uji'", w=4, desc='Premium set by hand for testing.')
-b.row('Growth')
-b.sql('timeseries', 'Sign-ups per day', f'''SELECT date_trunc('day', daftar {WIB}) {WIB} AS time, count(*) AS users
-      FROM statistik.pengguna WHERE $__timeFilter(daftar) GROUP BY 1 ORDER BY 1''', w=12, h=7, series=True)
-b.sql('timeseries', 'Transactions recorded per day', f'''SELECT tanggal::timestamp {WIB} AS time, jumlah AS transactions
-      FROM statistik.transaksi_harian WHERE $__timeFilter(tanggal::timestamp {WIB}) ORDER BY 1''', w=12, h=7,
-      series=True, desc='All users together. Opening balances and deleted entries are not counted.')
-b.row('Everyone')
-b.sql('table', 'Users', '''SELECT email AS "E-mail", nama AS "Name", daftar AS "Signed up",
-      terakhir_aktif AS "Last active", langganan AS "Subscription", berakhir AS "Ends", mata_uang AS "Currency",
-      diblokir AS "Blocked" FROM statistik.pengguna ORDER BY daftar DESC LIMIT 1000''', w=24, h=14,
-      overrides=[asdate(c) for c in ('Signed up', 'Last active', 'Ends')])
+b.note('Siapa yang memakai Fome, siapa yang membayar, dan siapa yang perlu disapa. Diperbarui tiap 5 menit. '
+       'Ada **nama dan email** di sini, jadi jangan dibagikan. Pendapatan dalam rupiah ada di Play Console.')
+
+b.sql('stat', 'Total pengguna', GROWTH, w=6, h=5, series=True, desc='Semua akun, termasuk admin dan akun uji. '
+      'Garisnya menunjukkan pertumbuhan pada rentang waktu yang dipilih.')
+b.sql('stat', 'Pengguna baru', f'''SELECT
+      count(*) FILTER (WHERE daftar >= now() - interval '7 days') AS "7 hari ini",
+      count(*) FILTER (WHERE daftar >= now() - interval '14 days' AND daftar < now() - interval '7 days')
+      AS "7 hari sebelumnya" {ALLU}''', w=6, h=5, overrides=[paint('7 hari sebelumnya', '#8e8e8e')])
+b.sql('stat', 'Aktif 7 hari terakhir', f'''SELECT
+      count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') AS "Orang",
+      100.0 * count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') / nullif(count(*), 0)
+      AS "Dari semua pengguna" {ALLU}''', w=6, h=5, desc='Membuka app (ada permintaan ke server) dalam 7 hari.',
+      defaults={'color': {'mode': 'fixed', 'fixedColor': 'green'}},
+      overrides=[field('Dari semua pengguna', ('unit', 'percent'))])
+b.sql('stat', 'Premium berbayar', f'''SELECT count(*) FILTER (WHERE {PAID}) AS "Orang",
+      100.0 * count(*) FILTER (WHERE {PAID}) / nullif(count(*) FILTER (WHERE {CUSTOMERS}), 0) AS "Konversi" {ALLU}''',
+      w=6, h=5, desc='Aktif, masa tenggang, atau sudah dibatalkan tetapi masa bayarnya belum habis. Konversi dihitung '
+      'tanpa admin dan akun uji.', defaults={'color': {'mode': 'fixed', 'fixedColor': 'green'}},
+      overrides=[field('Konversi', ('unit', 'percent'))])
+
+b.sql('bargauge', 'Daftar, aktif, bayar', f'''SELECT count(*) AS "Daftar",
+      count(*) FILTER (WHERE terakhir_aktif >= now() - interval '30 days') AS "Aktif 30 hari",
+      count(*) FILTER (WHERE terakhir_aktif >= now() - interval '7 days') AS "Aktif 7 hari",
+      count(*) FILTER (WHERE {PAID}) AS "Premium" {ALLU}''', w=8, h=8,
+      options={'text': {'titleSize': 14, 'valueSize': 28}},
+      overrides=[paint('Aktif 30 hari', 'semi-dark-blue'), paint('Aktif 7 hari', 'light-blue'), paint('Premium', 'green')])
+b.sql('piechart', 'Status langganan', f'''SELECT count(*) FILTER (WHERE langganan = 'gratis') AS "Gratis",
+      count(*) FILTER (WHERE langganan = 'coba gratis') AS "Coba gratis",
+      count(*) FILTER (WHERE langganan IN ('premium', 'masa tenggang')) AS "Premium",
+      count(*) FILTER (WHERE langganan = 'dibatalkan') AS "Dibatalkan",
+      count(*) FILTER (WHERE langganan IN ('tertahan', 'dijeda', 'menunggu bayar')) AS "Bayar bermasalah",
+      count(*) FILTER (WHERE langganan = 'berakhir') AS "Berakhir",
+      count(*) FILTER (WHERE langganan IN ('uji', 'admin')) AS "Uji dan admin" {ALLU}''', w=8, h=8,
+      overrides=[paint('Gratis', '#8e8e8e'), paint('Coba gratis', 'blue'), paint('Premium', 'green'),
+                 paint('Dibatalkan', 'orange'), paint('Bayar bermasalah', 'yellow'), paint('Berakhir', 'red'),
+                 paint('Uji dan admin', 'purple')])
+b.sql('timeseries', 'Pertumbuhan pengguna', GROWTH, w=8, h=8, series=True, desc='Jumlah akun dari hari ke hari.',
+      defaults={'custom': {'drawStyle': 'line', 'lineInterpolation': 'stepAfter', 'lineWidth': 2, 'fillOpacity': 20,
+                           'showPoints': 'never'}})
+
+b.row('Perlu perhatian')
+b.sql('table', 'Coba gratis atau dibatalkan, habis dalam 14 hari', f'''SELECT email AS "Email", nama AS "Nama",
+      langganan AS "Status", ceil(extract(epoch FROM berakhir - now()) / 86400) AS "Sisa" {ALLU}
+      WHERE langganan IN ('coba gratis', 'dibatalkan', 'masa tenggang') AND berakhir < now() + interval '14 days'
+      ORDER BY berakhir''', w=12, h=8, desc='Orang yang sebentar lagi kembali gratis.',
+      defaults={'noValue': 'Belum ada yang akan habis'},
+      overrides=[status('Status'), days('Sisa', (None, 'red'), (4, 'orange'), (8, 'text'))])
+b.sql('table', 'Sudah 14 hari atau lebih tidak membuka app', f'''SELECT email AS "Email", nama AS "Nama",
+      langganan AS "Status", floor(extract(epoch FROM now() - terakhir_aktif) / 86400) AS "Sudah" {ALLU}
+      WHERE langganan <> 'admin' AND (terakhir_aktif IS NULL OR terakhir_aktif < now() - interval '14 days')
+      ORDER BY terakhir_aktif NULLS FIRST LIMIT 100''', w=12, h=8,
+      desc='Kandidat yang akan berhenti memakai. Kolom Sudah kosong berarti belum pernah membuka lagi.',
+      defaults={'noValue': 'Semua masih rajin membuka'},
+      overrides=[status('Status'), days('Sudah', (None, 'orange'), (31, 'red'))])
+
+b.row('Aktivitas mencatat')
+b.sql('timeseries', 'Transaksi dicatat per hari (semua pengguna)', f'''SELECT d AS time,
+      coalesce((SELECT jumlah FROM statistik.transaksi_harian WHERE tanggal = (d {WIB})::date), 0) AS "Transaksi"
+      FROM {DAYS}''', w=18, h=7, series=True, desc='Saldo awal dan yang sudah dihapus tidak dihitung.')
+b.sql('stat', 'Total transaksi', f'''SELECT
+      coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() {WIB})::date - 7), 0) AS "7 hari ini",
+      coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() {WIB})::date - 14 AND tanggal <= (now() {WIB})::date - 7), 0)
+      AS "7 hari sebelumnya" FROM statistik.transaksi_harian''', w=6, h=7,
+      overrides=[paint('7 hari sebelumnya', '#8e8e8e')], options={'orientation': 'horizontal'})
+
+b.row('Semua pengguna')
+b.sql('table', 'Daftar pengguna', f'''SELECT email AS "Email",
+      concat(nama, CASE WHEN diblokir THEN ' (diblokir)' END) AS "Nama", langganan AS "Status",
+      floor(extract(epoch FROM now() - terakhir_aktif) / 86400) AS "Terakhir aktif", daftar AS "Daftar",
+      berakhir AS "Berakhir", mata_uang AS "Mata uang" {ALLU} ORDER BY daftar DESC LIMIT 1000''', w=24, h=12,
+      desc='Klik judul kolom untuk mengurutkan. "Terakhir aktif 0 hari" berarti hari ini.',
+      options={'footer': {'show': False}},
+      defaults={'custom': {'align': 'auto', 'cellOptions': {'type': 'auto'}, 'filterable': True}},
+      overrides=[status('Status'), days('Terakhir aktif', (None, 'green'), (8, 'orange'), (31, 'red'), unit='hari lalu'),
+                 date('Daftar'), date('Berakhir'), field('Mata uang', ('custom.width', 100))])
 b.write()
