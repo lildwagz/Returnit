@@ -36,6 +36,7 @@ class Board:
     ds = DS  # data source of this board's panels
     tag, out, variables = 'returnit', OUT, ()  # Fome has its own folder and tag
     annotations, also = (), ()  # also: tags of other boards to link to
+    time, refresh = 'now-24h', '1m'
 
     def logs(self, title, expr, w=24, h=10):
         self.panels.append({'id': len(self.panels) + 1, 'type': 'logs', 'title': title, 'datasource': self.ds,
@@ -199,10 +200,36 @@ class Board:
     def graph(self, title, exprs, **kw):
         self.panel('timeseries', title, exprs, **kw)
 
+    def sql(self, kind, title, query, w=4, h=4, desc=None, series=False, overrides=None):
+        """A panel fed by one SQL query (Postgres data source)."""
+        target = {'refId': 'A', 'datasource': self.ds, 'rawSql': ' '.join(query.split()), 'rawQuery': True,
+                  'editorMode': 'code', 'format': 'time_series' if series else 'table'}
+        d = {'thresholds': {'mode': 'absolute', 'steps': [{'color': 'blue', 'value': None}]},
+             'color': {'mode': 'thresholds'}}
+        p = {'id': len(self.panels) + 1, 'type': kind, 'title': title, 'datasource': self.ds, 'targets': [target],
+             'gridPos': self._place(w, h), 'fieldConfig': {'defaults': d, 'overrides': overrides or []}}
+        if desc:
+            p['description'] = desc
+        if kind == 'stat':
+            d['decimals'] = 0
+            p['options'] = {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False},
+                            'colorMode': 'value', 'graphMode': 'none', 'textMode': 'value', 'justifyMode': 'center',
+                            'orientation': 'auto', 'wideLayout': True}
+        elif kind == 'timeseries':
+            d['custom'] = {'drawStyle': 'bars', 'fillOpacity': 70, 'lineWidth': 0, 'showPoints': 'never'}
+            d['color'] = {'mode': 'fixed', 'fixedColor': 'blue'}
+            d['decimals'] = 0
+            d['min'] = 0
+            p['options'] = {'legend': {'showLegend': False}, 'tooltip': {'mode': 'single'}}
+        else:
+            d['custom'] = {'align': 'auto', 'cellOptions': {'type': 'auto'}, 'filterable': True}
+            p['options'] = {'showHeader': True, 'cellHeight': 'sm', 'footer': {'show': False}}
+        self.panels.append(p)
+
     def write(self):
         dash = {'uid': self.uid, 'title': self.title, 'description': self.description, 'tags': [self.tag],
-                'timezone': 'browser', 'schemaVersion': 41, 'version': 1, 'refresh': '1m', 'editable': False,
-                'graphTooltip': 1, 'time': {'from': 'now-24h', 'to': 'now'}, 'panels': self.panels,
+                'timezone': 'browser', 'schemaVersion': 41, 'version': 1, 'refresh': self.refresh, 'editable': False,
+                'graphTooltip': 1, 'time': {'from': self.time, 'to': 'now'}, 'panels': self.panels,
                 'templating': {'list': list(self.variables)}, 'annotations': {'list': list(self.annotations)},
                 'links': [{'type': 'dashboards', 'tags': [t], 'asDropdown': True,
                            'title': {'returnit': 'ReturnIt'}.get(t, t.capitalize()) + ' dashboards',
@@ -530,4 +557,50 @@ PICKED = ('{project="fome", service=~"$service"} |~ `$level` |= `$request_id` |~
 b.graph('Lines over time', f'sum by (service) (count_over_time({PICKED} [$__auto]))', w=24, h=6, legend='{{service}}', stack=True)
 b.panels[-1]['fieldConfig']['defaults']['custom'].update({'drawStyle': 'bars', 'fillOpacity': 70, 'lineWidth': 0})
 b.logs('Log lines', PICKED + SHORT, h=22)
+b.write()
+
+
+# 9. Fome business: who the users are and who pays (folder "Fome"). Reads the statistik views of Fome's database as the
+# role keuangan_statistik, which can see account and subscription data and nothing of anyone's finances.
+FOMEDB = {'type': 'grafana-postgresql-datasource', 'uid': 'fome-db'}
+PAID = "langganan IN ('premium', 'masa tenggang', 'dibatalkan')"
+USERS = 'SELECT count(*) FROM statistik.pengguna'
+WIB = "AT TIME ZONE 'Asia/Jakarta'"
+
+
+def asdate(column):
+    return {'matcher': {'id': 'byName', 'options': column}, 'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]}
+
+
+b = Board('fome-bisnis', 'Fome bisnis', 'Who uses Fome and who pays. Contains names and e-mail addresses: personal '
+          'data, keep it to yourself. Revenue in rupiah is in Play Console.')
+b.tag, b.out, b.ds, b.also = 'fome', OUT + '-fome', FOMEDB, ('server',)
+b.time, b.refresh = 'now-90d', '5m'
+b.row('Users')
+b.sql('stat', 'Total users', USERS)
+b.sql('stat', 'New, 7 days', USERS + " WHERE daftar >= now() - interval '7 days'")
+b.sql('stat', 'New, 30 days', USERS + " WHERE daftar >= now() - interval '30 days'")
+b.sql('stat', 'Active, 7 days', USERS + " WHERE terakhir_aktif >= now() - interval '7 days'",
+      desc='Opened the app (any request with their session) in the last 7 days.')
+b.sql('stat', 'Active, 30 days', USERS + " WHERE terakhir_aktif >= now() - interval '30 days'")
+b.sql('stat', 'Blocked', USERS + ' WHERE diblokir')
+b.row('Subscriptions')
+b.sql('stat', 'Paying Premium', USERS + ' WHERE ' + PAID, w=5,
+      desc='Active, in grace period, or cancelled but still inside the paid period.')
+b.sql('stat', 'Free trial', USERS + " WHERE langganan = 'coba gratis'", w=5)
+b.sql('stat', 'Cancelled, still active', USERS + " WHERE langganan = 'dibatalkan'", w=5)
+b.sql('stat', 'Trial or cancelled, ends in 7 days', USERS + " WHERE langganan IN ('coba gratis', 'dibatalkan') "
+      "AND berakhir < now() + interval '7 days'", w=5)
+b.sql('stat', 'Test accounts', USERS + " WHERE langganan = 'uji'", w=4, desc='Premium set by hand for testing.')
+b.row('Growth')
+b.sql('timeseries', 'Sign-ups per day', f'''SELECT date_trunc('day', daftar {WIB}) {WIB} AS time, count(*) AS users
+      FROM statistik.pengguna WHERE $__timeFilter(daftar) GROUP BY 1 ORDER BY 1''', w=12, h=7, series=True)
+b.sql('timeseries', 'Transactions recorded per day', f'''SELECT tanggal::timestamp {WIB} AS time, jumlah AS transactions
+      FROM statistik.transaksi_harian WHERE $__timeFilter(tanggal::timestamp {WIB}) ORDER BY 1''', w=12, h=7,
+      series=True, desc='All users together. Opening balances and deleted entries are not counted.')
+b.row('Everyone')
+b.sql('table', 'Users', '''SELECT email AS "E-mail", nama AS "Name", daftar AS "Signed up",
+      terakhir_aktif AS "Last active", langganan AS "Subscription", berakhir AS "Ends", mata_uang AS "Currency",
+      diblokir AS "Blocked" FROM statistik.pengguna ORDER BY daftar DESC LIMIT 1000''', w=24, h=14,
+      overrides=[asdate(c) for c in ('Signed up', 'Last active', 'Ends')])
 b.write()

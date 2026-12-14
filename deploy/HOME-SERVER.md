@@ -244,3 +244,16 @@ Applications, self-hosted, `monitor.<DOMAIN>`, allow your e-mail). The probes ru
 report the machine itself being off: keep an outside check (UptimeRobot) on `https://api.<DOMAIN>/health/ready`. To
 remove the stack: take the file out of `COMPOSE_OVERLAY`, run `./up.sh up -d --remove-orphans`, delete the ufw rule
 and the hostname in Cloudflare.
+
+**Fome bisnis** (dashboard in the Fome folder) lists Fome's users with name, e-mail, sign-up, last use and subscription
+state. That is personal data: keep the admin password to yourself and put Cloudflare Access in front of the page (see
+above). Grafana reads it from Fome's database as `keuangan_statistik`, a role that sees only the views in schema
+`statistik`. Needs Fome server 0.7.3 or later. Once, on the server (the password is never shown):
+```
+PW=$(openssl rand -hex 24)
+echo "ALTER ROLE keuangan_statistik LOGIN PASSWORD '$PW' CONNECTION LIMIT 5; ALTER ROLE keuangan_statistik SET default_transaction_read_only = on; ALTER ROLE keuangan_statistik SET statement_timeout = '10s';" \
+  | docker exec -i keuangan-db-1 psql -v ON_ERROR_STOP=1 -U keuangan_owner -d keuangan
+echo "FOME_STATS_DB_PASSWORD=$PW" >> .env.prod && unset PW
+./up.sh up -d grafana
+```
+Grafana joins the `keuangan_data` network, so the monitoring overlay only starts while Fome's stack exists.

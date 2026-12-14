@@ -1,0 +1,19 @@
+apiVersion: 1
+# Fome's database, read as keuangan_statistik: only the views in schema "statistik" (accounts, subscription state,
+# transactions per day). It cannot read any table with people's finances.
+datasources:
+  - name: Fome statistik
+    uid: fome-db
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: keuangan-db-1:5432
+    user: keuangan_statistik
+    secureJsonData:
+      password: $FOME_STATS_DB_PASSWORD
+    jsonData:
+      database: keuangan
+      sslmode: disable
+      postgresVersion: 1700
+      maxOpenConns: 3
+      maxIdleConns: 1
+    editable: false

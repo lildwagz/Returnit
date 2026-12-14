@@ -173,13 +173,21 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_LOG_MODE: console
+      FOME_STATS_DB_PASSWORD: ${FOME_STATS_DB_PASSWORD:-} # Fome bisnis dashboard (HOME-SERVER.md section 10)
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./monitoring/grafana/dashboards-fome:/var/lib/grafana/dashboards-fome:ro
       - ./monitoring/grafana/dashboards-server:/var/lib/grafana/dashboards-server:ro
       - grafana-data:/var/lib/grafana
+    networks: [default, fome-data]
     mem_limit: 256m
+
+# Fome's database network (compose project "keuangan"). Only Grafana joins it, for the Fome bisnis dashboard.
+networks:
+  fome-data:
+    external: true
+    name: keuangan_data
 
 volumes:
   prometheus-data:
