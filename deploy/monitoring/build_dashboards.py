@@ -682,14 +682,20 @@ b.sql('table', 'Sudah 14 hari atau lebih tidak membuka app', f'''SELECT email AS
       overrides=[status('Status'), days('Sudah', (None, 'orange'), (31, 'red'))])
 
 b.row('Aktivitas mencatat')
-b.sql('timeseries', 'Transaksi dicatat per hari (semua pengguna)', f'''SELECT d AS time,
+b.sql('timeseries', 'Transaksi dicatat per hari', f'''SELECT d AS time,
       coalesce((SELECT jumlah FROM statistik.transaksi_harian WHERE tanggal = (d {WIB})::date), 0) AS "Transaksi"
-      FROM {DAYS}''', w=18, h=7, series=True, desc='Saldo awal dan yang sudah dihapus tidak dihitung.')
+      FROM {DAYS}''', w=12, h=7, series=True, desc='Akun uji, saldo awal, dan yang sudah dihapus tidak dihitung.')
 b.sql('stat', 'Total transaksi', f'''SELECT
       coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() {WIB})::date - 7), 0) AS "7 hari ini",
       coalesce(sum(jumlah) FILTER (WHERE tanggal > (now() {WIB})::date - 14 AND tanggal <= (now() {WIB})::date - 7), 0)
       AS "7 hari sebelumnya" FROM statistik.transaksi_harian''', w=6, h=7,
       overrides=[paint('7 hari sebelumnya', '#8e8e8e')], options={'orientation': 'horizontal'})
+
+b.sql('stat', 'Belum pernah mencatat', '''SELECT belum_mencatat AS "Orang",
+      100.0 * belum_mencatat / nullif(terdaftar, 0) AS "Dari yang daftar" FROM statistik.aktivasi''', w=6, h=7,
+      desc='Sudah daftar tetapi belum pernah mencatat satu transaksi pun. Tanpa admin dan akun uji. Di sinilah orang '
+      'berhenti sebelum sempat memakai.', defaults={'color': {'mode': 'fixed', 'fixedColor': 'orange'}},
+      overrides=[field('Dari yang daftar', ('unit', 'percent'))])
 
 b.row('Semua pengguna')
 b.sql('table', 'Daftar pengguna', f'''SELECT email AS "Email",

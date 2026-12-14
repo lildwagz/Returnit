@@ -1125,7 +1125,7 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Transaksi dicatat per hari (semua pengguna)",
+      "title": "Transaksi dicatat per hari",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "fome-db"
@@ -1146,7 +1146,7 @@
       "gridPos": {
         "x": 0,
         "y": 25,
-        "w": 18,
+        "w": 12,
         "h": 7
       },
       "fieldConfig": {
@@ -1183,7 +1183,7 @@
           "mode": "single"
         }
       },
-      "description": "Saldo awal dan yang sudah dihapus tidak dihitung."
+      "description": "Akun uji, saldo awal, dan yang sudah dihapus tidak dihitung."
     },
     {
       "id": 14,
@@ -1207,7 +1207,7 @@
         }
       ],
       "gridPos": {
-        "x": 18,
+        "x": 12,
         "y": 25,
         "w": 6,
         "h": 7
@@ -1265,6 +1265,82 @@
     },
     {
       "id": 15,
+      "type": "stat",
+      "title": "Belum pernah mencatat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "fome-db"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "fome-db"
+          },
+          "rawSql": "SELECT belum_mencatat AS \"Orang\", 100.0 * belum_mencatat / nullif(terdaftar, 0) AS \"Dari yang daftar\" FROM statistik.aktivasi",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 25,
+        "w": 6,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dari yang daftar"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "wideLayout": true
+      },
+      "description": "Sudah daftar tetapi belum pernah mencatat satu transaksi pun. Tanpa admin dan akun uji. Di sinilah orang berhenti sebelum sempat memakai."
+    },
+    {
+      "id": 16,
       "type": "row",
       "title": "Semua pengguna",
       "collapsed": false,
@@ -1277,7 +1353,7 @@
       "panels": []
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "table",
       "title": "Daftar pengguna",
       "datasource": {
